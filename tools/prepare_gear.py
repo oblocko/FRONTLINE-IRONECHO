@@ -34,6 +34,7 @@ ITEMS = {
   'uh60':      ('854bf0feee5b42dc92ac5329976f7942', 1024, None),    # UH-60M (fuselage, door, main + tail rotor kept as separate nodes)
   'ddg51':     ('17be09c31c6047e4a5969b68c29eba03', 1024, None),    # US destroyer (fleet, naval fire support)
   'lcu':       ('726157b72da347549dab62e590f4d06c', 512, 0.06),     # landing craft utility
+  'fpvdrone':  ('5856657e53474cc98d5575f2d3b3eafe', 512, 0.3),      # FPV strike (kamikaze) drone, user-supplied upload (CC-BY 4.0)
 }
 NOJOIN = {'uh60'}   # keep moving parts as separate meshes
 def gt(*a): subprocess.run(GT + list(a), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

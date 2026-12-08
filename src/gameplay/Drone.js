@@ -5,6 +5,7 @@
 // Implements the vehicle interface used by Combat (rayTest/damage/position/radius).
 import * as THREE from 'three';
 import { events } from '../core/Events.js';
+import { cloneRaw } from '../gear/GearLib.js';
 
 function buildDrone() {
   const g = new THREE.Group(); g.userData.dynamic = true;
@@ -23,10 +24,26 @@ function buildDrone() {
   return { g, rotors, led };
 }
 
+// FPV strike (kamikaze) drone: the 7-inch quad with an RPG warhead slung under it (Sketchfab, CC-BY, user-supplied).
+// Model space: nose (warhead tip) +Z, up +Y, real size (0.48 m across the props). The props are baked into the
+// mesh, so each gets a translucent blur disc that spins; a red status LED sits at the back.
+const PROP_HUBS = [[0.142, 0.149], [-0.142, 0.149], [0.142, -0.167], [-0.142, -0.167]];
+function buildStrikeDrone() {
+  const real = cloneRaw('fpvdrone'); if (!real) return null;
+  const g = new THREE.Group(); g.userData.dynamic = true;
+  real.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  g.add(real);
+  const discMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  const rotors = PROP_HUBS.map(([x, z]) => { const r = new THREE.Mesh(new THREE.CircleGeometry(0.1, 20).rotateX(-Math.PI / 2), discMat); r.position.set(x, 0.022, z); g.add(r); return r; });
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2010, toneMapped: false })); led.position.set(0, 0.05, -0.2); g.add(led);
+  g.scale.setScalar(1.6);   // over real size (about the old placeholder's) so it reads at fighting distance in the sky
+  return { g, rotors, led, real: true };
+}
+
 export class Drone {
   constructor(game, { pos, mode = 'kamikaze', target = null, hp = 30, speed = 14, orbit = null, delay = 0 } = {}) {
     this.game = game; this.isVehicle = true; this.isDrone = true; this.mode = mode; this.hp = hp; this.dead = false; this.radius = 0.85;
-    const m = buildDrone(); this.root = m.g; this.rotors = m.rotors; this.led = m.led;
+    const m = (mode !== 'recon' && buildStrikeDrone()) || buildDrone(); this.root = m.g; this.rotors = m.rotors; this.led = m.led; this.fpv = !!m.real;
     this.root.position.copy(pos); game.renderer.scene.add(this.root); this.position = this.root.position;
     this.vel = new THREE.Vector3(); this.speed = speed; this.target = target; this.orbit = orbit; this.t = Math.random() * 10; this.delay = delay;
     this.state = 'approach'; this.buzz = game.audio.droneLoop?.(); this.spotT = 0;
@@ -113,7 +130,12 @@ export class Drone {
     const floor = g.world.groundHeight(this.position.x, this.position.z, this.position.y + 1) + 1.2;
     if (this.position.y < floor && this.state !== 'dive') this.position.y = floor;
     if (this.state === 'dive' && this.position.y < floor - 0.9) { this.detonate(); return; }
-    this.root.rotation.set(-this.vel.z * 0.02, Math.atan2(this.vel.x, this.vel.z), this.vel.x * 0.02);
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    if (this.fpv) {
+      const yaw = hs > 0.3 ? Math.atan2(this.vel.x, this.vel.z) : this.root.rotation.y;
+      const pitch = this.state === 'dive' ? Math.atan2(-this.vel.y, Math.max(0.1, hs)) : Math.min(0.55, hs * 0.035);   // nose down: warhead leads
+      this.root.rotation.set(pitch, yaw, Math.sin(this.t * 2.3) * 0.05, 'YXZ');
+    } else this.root.rotation.set(-this.vel.z * 0.02, Math.atan2(this.vel.x, this.vel.z), this.vel.x * 0.02);
   }
   remove() { this.buzz?.stop(); if (!this.removed) this.game.renderer.scene.remove(this.root); this.removed = true; }
 }
