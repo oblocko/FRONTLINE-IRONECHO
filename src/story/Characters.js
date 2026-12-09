@@ -37,6 +37,9 @@ export const CHARACTERS = {
   harris: { name: '해리스', en: 'Lt. Harris', rank: '중위', rankEn: '1LT', unit: '미 해병대 통신정보장교', color: '#b8d8ff', pitch: 0.95, role: 'US comms officer', lang: 'en' },
   pilot: { name: '조종사', en: 'Pilot', rank: '', rankEn: '', unit: '육군 항공', color: '#cccccc', pitch: 0.9, role: 'Radio' },
   marine: { name: '미 해병', en: 'Marine', rank: '', rankEn: '', unit: '', color: '#ffc48a', pitch: 1.0, role: '', lang: 'en' },
+  gu: { name: '구민석', en: 'Gu Min-seok', rank: '하사', rankEn: 'SGT', unit: '정보통신대대 가령 중계소 운용반', color: '#b8e0a0', pitch: 0.95, role: 'Relay operator' },
+  kpa: { name: '북한군', en: 'KPA soldier', rank: '', rankEn: '', unit: '', color: '#ff7a6a', pitch: 0.88, role: '' },
+  kpaw: { name: '북한군 부상병', en: 'Wounded KPA soldier', rank: '전사', rankEn: 'PVT', unit: '', color: '#e8b8a0', pitch: 1.0, role: '' },
   enemy: { name: '적군', en: 'Hostile', rank: '', rankEn: '', unit: '', color: '#ff7a6a', pitch: 0.9, role: '' },
   narrator: { name: '', en: '', rank: '', rankEn: '', unit: '', color: '#ffffff', pitch: 1, role: '' },
 };

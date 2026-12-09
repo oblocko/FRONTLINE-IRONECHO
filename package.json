@@ -21,7 +21,8 @@
     "test:m05": "vite build && node tests/mission05_branches.mjs",
     "check:vendor": "node tools/check_vendor.mjs",
     "test:m06": "vite build && node tests/mission06_branches.mjs",
-    "test:m08": "vite build && node tests/mission08_branches.mjs"
+    "test:m08": "vite build && node tests/mission08_branches.mjs",
+    "test:m09": "vite build && node tests/mission09_branches.mjs"
   },
   "dependencies": {
     "three": "0.187.0"
