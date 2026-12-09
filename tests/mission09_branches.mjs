@@ -55,7 +55,7 @@ for (const name of pick) {
         // enemy vehicles: destroy them (the gate gun is not driven by the test)
         for (const v of g.director.vehicles || []) if (!v.dead && v.destroy) v.destroy();
         // special places
-        if (cp === 'ridge' && p.position.z < 0 && !lv.patrolDone && !has('hide') && !has('patrol')) did = 'wait-patrol';
+        if (cp === 'ridge' && p.position.z < 0 && !lv.patrolDone && !has('hide') && !has('patrol') && !has('jung') && !has('back')) did = 'wait-patrol';
         else if (has('hide')) { if (!B.quiet) { const e = g.director.agents.find((a) => a.team === 'enemy' && !a.dead && a.name === '순찰조'); if (e) { e.kill(p.position); did = 'start-fight'; } } else did = 'hiding'; }
         else if (has('stope') && cp === 'mine') {
           if (B.quiet) { p.teleport(P(76.2, 55), 0); did = 'sneak-stope'; }

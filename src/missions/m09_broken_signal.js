@@ -910,7 +910,9 @@ export const SEGMENTS = [
       for (const [a, u] of [[s.yoon, 45], [s.jung, 44.5], [gu, 44]]) { put(game, a, P(u, 25.4 + rand(0, 2))); }
       squadFollow(game, ['yoon', 'jung']); gu.follow(s.yoon, V(0, 0, 3.5));
       // ---- the stope ----
-      await m.until(() => p.position.x > P(50, 0).x, 900);
+      game.objectives.add('drift', '운반갱도를 따라 동쪽으로', { marker: P(51.5, 26.2).setY(1.6) });
+      await m.until(() => p.position.x > P(49.5, 0).x, 900);
+      game.objectives.complete('drift');
       for (const a of [s.yoon, s.jung, gu]) { a.setPassive(true); a.hold(P(50 - (a === gu ? 3 : a === s.jung ? 1.5 : 0), 26.2)); a.script.crouch = true; }
       await m.talk([
         ['yoon', '(속삭이며) 불빛 꺼. …앞에 불빛.', { priority: 3 }],
@@ -949,7 +951,7 @@ export const SEGMENTS = [
         barks(game, m, { until: () => guards.every((e) => e.dead || e.koed), lines: [['yoon', '나무 기둥 뒤로!'], ['jung', '사격 중!'], ['kpa', '남조선 놈들이다!'], ['yoon', '불빛 쏴, 불빛!']] });
         await clear(game, m, 'stopeclear', '채굴장 제압', guards, { timeout: 300 });
         game.objectives.complete('stope');
-        game.objectives.add('north2', '북쪽 운반갱도로', { marker: P(76.2, 52).setY(1.6) });
+        game.objectives.add('north2', '북쪽 운반갱도로', { marker: P(76.2, 54).setY(1.6) });
         await m.until(() => p.position.z > P(0, 52).z, 900); game.objectives.complete('north2');
       } else {
         game.objectives.complete('stope');
@@ -1008,7 +1010,9 @@ export const SEGMENTS = [
           ]);
         });
       } else {
+        game.objectives.add('leave', '수통과 붕대 두고 가기', { marker: W.clone().setY(1.2) });
         await interact(game, { pos: W.clone().setY(0.8), prompt: '수통과 붕대 두고 가기', hold: 1.0, radius: 2.4 });
+        game.objectives.complete('leave');
         await m.talk([
           ['minjae', '…나가면 위치를 알리겠습니다.', { priority: 3 }],
           ['kpaw', '(수통을 끌어안으며) …남조선 군대가 약속을 지키는지 한번 봅시다.', { priority: 3 }],
