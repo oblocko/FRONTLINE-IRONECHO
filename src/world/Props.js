@@ -95,7 +95,7 @@ export class Props {
           const coil = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.008, 3, 10), this._wireMat);
           const inst = new THREE.InstancedMesh(coil.geometry, this._wireMat, Math.ceil(sl / 0.18));
           const d = new THREE.Object3D();
-          for (let k = 0; k < inst.count; k++) { const tt = k / inst.count; d.position.set(x + (x2 - x) * tt, gy + (gy2 - gy) * tt + height + 0.3, z + (z2 - z) * tt); d.rotation.set(0, -ang + Math.PI / 2, 0); d.updateMatrix(); inst.setMatrixAt(k, d.matrix); }
+          for (let k = 0; k < inst.count; k++) { const tt = k / inst.count; d.position.set(x + (x2 - x) * tt, gy + (gy2 - gy) * tt + height + 0.27, z + (z2 - z) * tt); d.rotation.set(0, -ang + Math.PI / 2, 0); d.updateMatrix(); inst.setMatrixAt(k, d.matrix); }
           this.scene.add(inst);
         }
       }
@@ -473,7 +473,7 @@ export function buildTruck({ canopy = true, model = true } = {}) {
   add(new THREE.BoxGeometry(2.2, 0.35, 7.2), dark, 0, 0.95, 0);
   // cab
   add(new THREE.BoxGeometry(2.3, 1.3, 1.9), paint, 0, 1.85, 2.55);
-  add(new THREE.BoxGeometry(2.3, 0.7, 1.1), paint, 0, 1.45, 3.9);  // hood
+  add(new THREE.BoxGeometry(2.26, 0.7, 1.1), paint, 0, 1.45, 3.9);  // hood (a little narrower than the cab: no shared side faces)
   add(new THREE.BoxGeometry(2.0, 0.65, 0.05), glass, 0, 2.15, 3.5, -0.25); // windscreen
   for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.05, 0.55, 1.0), glass, s * 1.16, 2.1, 2.6);
   add(new THREE.BoxGeometry(2.0, 0.5, 0.1), dark, 0, 1.3, 4.46); // grille
@@ -504,6 +504,7 @@ export function buildTruck({ canopy = true, model = true } = {}) {
   // dim cargo-bay lamp
   const lamp = new THREE.PointLight(0xffc890, 2.2, 5.5, 2); lamp.position.set(0, 2.55, -1.2); g.add(lamp); g.userData.cargoLamp = lamp;
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe0b0 })); bulb.position.copy(lamp.position); g.add(bulb);
+  if (!canopy) { lamp.visible = false; bulb.visible = false; }   // the lamp hangs from the canopy frame
   return g;
 }
 

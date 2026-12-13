@@ -25,6 +25,8 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy; const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
 const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.3 + vnoise(x * 4.3, y * 4.3) * 0.15;
+// lowest terrain under a round footprint of radius r (objects sit on it so no side hangs over a slope)
+const lowUnder = (x, z, r) => { let m = terrainH(x, z); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; m = Math.min(m, terrainH(x + Math.cos(a) * r, z + Math.sin(a) * r)); } return m; };
 const smax = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * 0.25; };
 
 // ---- the mountain -------------------------------------------------------------------------------------------
@@ -150,8 +152,10 @@ export function terrainH(x, z) {
   const fi = (x - G.x0) / G.dx, fj = (z - G.z0) / G.dx;
   if (!G.h || fi < 0 || fj < 0 || fi >= G.nx - 1 || fj >= G.nz - 1) return rawH(x, z);
   const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, k = j * G.nx + i;
+  // the same two triangles per cell as the visible ground mesh (PlaneGeometry splits each quad on the (x0,z1)-(x1,z0)
+  // diagonal), so anything placed at this height sits exactly on the drawn snow
   const a = G.h[k], b = G.h[k + 1], c = G.h[k + G.nx], d = G.h[k + G.nx + 1];
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
 export function heightAt(x, z) { return inMine(x, z) ? 0 : terrainH(x, z); }
 
@@ -279,17 +283,17 @@ export class GaryeongRelay {
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
       const m = new THREE.Mesh(geo, M.snow); m.receiveShadow = true; m.userData.area = 'mtn'; scene.add(m); return m;
     };
-    grid(-160, 260, -500, 290, 4);                // the play area
+    grid(-160, 260, -500, 290, 2);                // the play area (on the height grid's own 2 m points)
     grid(-1500, 1500, -1500, 1300, 30, 2.5);      // the far country (sunk under the near grid)
     // rock outcrops on the east face and in the bowl walls
     const rocks = [];
     for (let i = 0; i < 160; i++) {
-      const z = -330 + rnd() * 520; const x = ridgeX(z) + eastLip(z) + 4 + rnd() * 70; const y = terrainH(x, z);
-      const r = 1.5 + rnd() * 4; const gg = new THREE.IcosahedronGeometry(r, 1); const p = gg.attributes.position;
+      const z = -330 + rnd() * 520; const x = ridgeX(z) + eastLip(z) + 4 + rnd() * 70;
+      const r = 1.5 + rnd() * 4; const y = lowUnder(x, z, r * 0.9) + r * 0.15; const gg = new THREE.IcosahedronGeometry(r, 1); const p = gg.attributes.position;
       for (let k = 0; k < p.count; k++) { const s = 0.7 + hash(Math.round(p.getX(k) * 97 + p.getY(k) * 13), Math.round(p.getZ(k) * 71) + i) * 0.6; p.setXYZ(k, p.getX(k) * s, p.getY(k) * s * 0.8, p.getZ(k) * s * 0.7); }
       gg.translate(x, y, z); rocks.push(gg.toNonIndexed());
     }
-    for (let i = 0; i < 60; i++) { const z = -470 + rnd() * 110; const side = rnd() < 0.5 ? -1 : 1; const x = 22 + side * (45 + rnd() * 50); const y = terrainH(x, z); const r = 1.2 + rnd() * 3; const gg = new THREE.IcosahedronGeometry(r, 1); gg.translate(x, y, z); rocks.push(gg.toNonIndexed()); }
+    for (let i = 0; i < 60; i++) { const z = -470 + rnd() * 110; const side = rnd() < 0.5 ? -1 : 1; const x = 22 + side * (45 + rnd() * 50); const r = 1.2 + rnd() * 3; const y = lowUnder(x, z, r * 0.9) + r * 0.1; const gg = new THREE.IcosahedronGeometry(r, 1); gg.translate(x, y, z); rocks.push(gg.toNonIndexed()); }
     const rm = mergeTo(rocks.map((r) => { r.computeVertexNormals(); return r; }), M.rock, scene, { area: 'mtn' });
     // the river on the gorge floor: dark water between ice shelves
     const riv = []; for (let z = 300; z > -900; z -= 10) { const a = V(gorgeX(z) + 3, gorgeY(z) - 0.3, z), b = V(gorgeX(z - 10) + 3, gorgeY(z - 10) - 0.3, z - 10); const gg = new THREE.PlaneGeometry(9, 10.2).rotateX(-Math.PI / 2); gg.rotateY(-Math.atan2(b.x - a.x, b.z - a.z)); gg.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); riv.push(gg); }
@@ -306,7 +310,7 @@ export class GaryeongRelay {
     crown.setAttribute('color', new THREE.BufferAttribute(cc, 3)); crown.computeVertexNormals();
     const trunk = new THREE.CylinderGeometry(0.14, 0.22, 2.4, 6); trunk.translate(0, 1.2, 0);
     const pts = [];
-    const tryTree = (x, z, collide) => { const y = terrainH(x, z); const d = x - ridgeX(z); if (z < -240 && z > -365 && x > -75 && x < 75) return; if (Math.abs(z - roadZ(x)) < 9 && x < gorgeX(z)) return; if (x < -40 && z < -95 && z > -335 && ROAD && roadNear(x, z)[0] < 9) return; if (Math.abs(x - evacX(z)) < 9) return; if (d > -5 && d < eastLip(z) + 2 && z < 200) return; pts.push({ x, y, z, s: 0.75 + rnd() * 0.7, collide }); };
+    const tryTree = (x, z, collide) => { const y = lowUnder(x, z, 0.35) + 0.05; const d = x - ridgeX(z); if (z < -240 && z > -365 && x > -75 && x < 75) return; if (Math.abs(z - roadZ(x)) < 9 && x < gorgeX(z)) return; if (x < -40 && z < -95 && z > -335 && ROAD && roadNear(x, z)[0] < 9) return; if (Math.abs(x - evacX(z)) < 9) return; if (d > -5 && d < eastLip(z) + 2 && z < 200) return; pts.push({ x, y, z, s: 0.75 + rnd() * 0.7, collide }); };
     for (let i = 0; i < 1400; i++) { const z = -330 + rnd() * 600; const x = ridgeX(z) - 10 - rnd() * 170; if (fbm(x / 40, z / 40) < 0.42) continue; tryTree(x, z, x > -150 && z > -300); }
     for (let i = 0; i < 400; i++) { const x = -150 + rnd() * 260; const z = 205 + rnd() * 90; tryTree(x, z, z < 285); }
     for (let i = 0; i < 500; i++) { const z = -700 + rnd() * 1000; const x = gorgeX(z) + 18 + rnd() * 160; if (fbm(x / 50, z / 50) < 0.4) continue; tryTree(x, z, false); }
@@ -318,10 +322,12 @@ export class GaryeongRelay {
     const bl = []; const bpts = [];
     for (let i = 0; i < 90; i++) { const z = -230 + rnd() * 420; const d = -26 + rnd() * 30; const x = ridgeX(z) + d; if (Math.abs(d + 2) < 3.5) continue; const r = 0.6 + rnd() * 1.4; bpts.push([x, z, r]); }
     for (const [x, z, r] of [[GR.overlook.x - 3, GR.overlook.z + 2, 2.2], [GR.overlook.x + 2.5, GR.overlook.z + 3, 1.7], [GR.overlook.x - 6.5, GR.overlook.z + 4, 1.4], [GR.knoll.x + 4, GR.knoll.z - 3, 1.6], [GR.knoll.x - 5, GR.knoll.z + 1, 1.3], [GR.knoll.x - 1, GR.knoll.z + 6, 1.2]]) bpts.push([x, z, r]);
-    for (const [x, z, r] of bpts) { const y = terrainH(x, z); const gg = new THREE.IcosahedronGeometry(r, 1); const p = gg.attributes.position; for (let k = 0; k < p.count; k++) { const s = 0.75 + hash(Math.round(p.getX(k) * 97 + p.getY(k) * 13), Math.round(p.getZ(k) * 71) + x) * 0.5; p.setXYZ(k, p.getX(k) * s, p.getY(k) * s * 0.75, p.getZ(k) * s); } gg.translate(x, y + r * 0.15, z); bl.push(gg.toNonIndexed()); if (r > 0.7) w.addBoxCentered(V(x, y + r * 0.45, z), V(r * 1.5, r * 1.1, r * 1.5), { surface: 'concrete', cover: true }); }
+    for (const [x, z, r] of bpts) { const y = lowUnder(x, z, r * 0.9) - r * 0.03; const gg = new THREE.IcosahedronGeometry(r, 1); const p = gg.attributes.position; for (let k = 0; k < p.count; k++) { const s = 0.75 + hash(Math.round(p.getX(k) * 97 + p.getY(k) * 13), Math.round(p.getZ(k) * 71) + x) * 0.5; p.setXYZ(k, p.getX(k) * s, p.getY(k) * s * 0.75, p.getZ(k) * s); } gg.translate(x, y + r * 0.15, z); bl.push(gg.toNonIndexed()); if (r > 0.7) w.addBoxCentered(V(x, y + r * 0.45, z), V(r * 1.5, r * 1.1, r * 1.5), { surface: 'concrete', cover: true }); }
     mergeTo(bl.map((b) => { b.computeVertexNormals(); return b; }), this.M.rockDark, scene, { area: 'mtn' });
-    // snow caps on the boulders
-    const caps = bpts.map(([x, z, r]) => { const gg = new THREE.SphereGeometry(r * 0.85, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2.4); gg.scale(1, 0.4, 1); gg.translate(x, terrainH(x, z) + r * 0.62, z); return gg; });
+    const caps = [];
+    for (const b of bl) { const p = b.attributes.position; const out = []; const A = V(0, 0, 0), B = V(0, 0, 0), Cc = V(0, 0, 0), n = V(0, 0, 0);
+      for (let t = 0; t < p.count; t += 3) { A.fromBufferAttribute(p, t); B.fromBufferAttribute(p, t + 1); Cc.fromBufferAttribute(p, t + 2); n.subVectors(Cc, B).cross(V(0, 0, 0).subVectors(A, B)).normalize(); if (n.y < 0.5) continue; for (const q of [A, B, Cc]) out.push(q.x + n.x * 0.04, q.y + n.y * 0.04 + 0.01, q.z + n.z * 0.04); }
+      if (out.length) { const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); const uv = []; for (let k = 0; k < out.length; k += 3) uv.push(out[k] / 2, out[k + 2] / 2); gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gg.computeVertexNormals(); caps.push(gg); } }
     mergeTo(caps, this.M.snowPlain, scene, { area: 'mtn' });
   }
 
@@ -364,8 +370,8 @@ export class GaryeongRelay {
     // the power line to the relay: concrete poles along the west shoulder of the path, every ~36 m; one is down
     this.poles = []; const tops = [];
     for (let z = 200; z > -250; z -= 36) {
-      const x = ridgeX(z) - 4.5; const y = terrainH(x, z); const down = z < 30 && z > -12;
-      if (down) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 10, 8), M.conc); pole.rotation.z = Math.PI / 2 - 0.05; pole.rotation.y = 0.5; pole.position.set(x + 3, y + 0.25, z); scene.add(pole); tops.push(null); continue; }
+      const x = ridgeX(z) - 4.5; const y = lowUnder(x, z, 0.2) - 0.05; const down = z < 30 && z > -12;
+      if (down) { const bx = x + 8.3, bz = z - 4.5; const a = V(x, y + 0.12, z), b = V(bx, terrainH(bx, bz) + 0.14, bz); const d = b.clone().sub(a); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, d.length(), 8), M.conc); pole.quaternion.setFromUnitVectors(V(0, 1, 0), d.clone().normalize()); pole.position.copy(a).addScaledVector(d, 0.5); pole.castShadow = true; pole.userData.area = 'mtn'; scene.add(pole); tops.push(null); continue; }
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 10, 8), M.conc); pole.position.set(x, y + 5, z); pole.castShadow = true; pole.userData.area = 'mtn'; scene.add(pole);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.12), M.steel); arm.position.set(x, y + 9.4, z); scene.add(arm);
       for (const s of [-0.7, 0.7]) { const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 8), M.white); ins.position.set(x + s, y + 9.6, z); scene.add(ins); }
@@ -375,11 +381,11 @@ export class GaryeongRelay {
     for (let i = 0; i < tops.length - 1; i++) if (tops[i] && tops[i + 1]) for (const s of [-0.7, 0.7]) props.wire(tops[i].clone().add(V(s, 0, 0)), tops[i + 1].clone().add(V(s, 0, 0)), 1.6);
     // snow poles (orange tips) along the path — missing on the stretch the wind scoured
     const stakes = [], tips = [];
-    for (let z = 196; z > -248; z -= 18) { if (z < 60 && z > -80) continue; const x = ridgeX(z) + 2.6; const y = terrainH(x, z); stakes.push(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 5).translate(x, y + 0.8, z)); tips.push(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 5).translate(x, y + 1.6, z)); }
+    for (let z = 196; z > -248; z -= 18) { if (z < 60 && z > -80) continue; const x = ridgeX(z) + 2.6; const y = terrainH(x, z); stakes.push(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 5).translate(x, y + 0.8, z)); tips.push(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 5).translate(x, y + 1.775, z)); }
     mergeTo(stakes, M.white, scene, { area: 'mtn', cast: false }); mergeTo(tips, new THREE.MeshStandardMaterial({ color: 0xe06010, roughness: 0.5 }), scene, { area: 'mtn', cast: false });
     // the knoll: a collapsed trench and a concrete fighting position from the old line, filled with snow
     const K = GR.knoll; const ky = terrainH(K.x, K.z);
-    const bunker = []; bunker.push(boxM(4.2, 1.2, 0.5).translate(K.x - 1.5, ky + 0.3, K.z + 3.6)); bunker.push(boxM(0.5, 1.2, 3.2).translate(K.x - 3.4, ky + 0.3, K.z + 2.2)); bunker.push(boxM(4.6, 0.35, 3.6).translate(K.x - 1.5, ky + 1.0, K.z + 2.0));
+    const bunker = []; bunker.push(boxM(4.2, 1.2, 0.5).translate(K.x - 1.5, ky + 0.3, K.z + 3.6)); bunker.push(boxM(0.5, 1.2, 2.75).translate(K.x - 3.4, ky + 0.3, K.z + 1.975)); bunker.push(boxM(4.6, 0.35, 3.75).translate(K.x - 1.5, ky + 1.0, K.z + 2.075));
     mergeTo(bunker, M.concDark, scene, { area: 'mtn' });
     w.addBox(V(K.x - 3.6, ky - 0.3, K.z + 3.35), V(K.x + 0.6, ky + 0.9, K.z + 3.85), { surface: 'concrete', cover: true });
     w.addBox(V(K.x - 3.65, ky - 0.3, K.z + 0.6), V(K.x - 3.15, ky + 0.9, K.z + 3.8), { surface: 'concrete', cover: true });
@@ -461,7 +467,7 @@ export class GaryeongRelay {
     // office: bunk, a desk with a kettle, a duty board
     props.box(V(0.9, 0.5, 2.0), V(-8.9, Y + 0.25, -317), M.olive, { surface: 'metal' });
     props.box(V(1.2, 0.76, 0.6), V(-12.5, Y + 0.38, -314.2), M.wood, { surface: 'wood' });
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), new THREE.MeshStandardMaterial({ map: signTexture('근무 현황', '3/24 · 중계소장 하사 구민석 외 2', '#f0f0e8', '#1a1a1a') })); board.position.set(-8.2, Y + 1.6, -317); board.rotation.y = -Math.PI / 2; scene.add(board);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), new THREE.MeshStandardMaterial({ map: signTexture('근무 현황', '3/24 · 중계소장 하사 구민석 외 2', '#f0f0e8', '#1a1a1a') })); board.position.set(S.x1 - wallT - 0.015, Y + 1.6, -317); board.rotation.y = -Math.PI / 2; scene.add(board);
     // windows (lit when the power comes back)
     for (const x of [-22, -18]) { const wn = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), M.window); wn.position.set(x, Y + 2.1, S.z1 + 0.01); scene.add(wn); }
     // interior lights (anchors that switch with the power)
@@ -505,7 +511,7 @@ export class GaryeongRelay {
     this.anchors.push({ pos: V(31, Y + 2.4, -279), color: 0xfff0d8, power: 0, on: 10, dist: 9, area: 'mtn', power2: true });
     const ut = buildTruck({ canopy: false, model: false }); ut.position.set(44, Y, -292); ut.rotation.y = 0.3; ut.scale.setScalar(0.85); scene.add(ut);
     w.addBox(V(41, Y, -294.5), V(47, Y + 2.4, -289.5), { walkable: false, surface: 'metal', cover: true });
-    const us = new THREE.Mesh(boxM(2.2, 0.25, 5.2), M.snowPlain); us.position.set(44, Y + 2.5, -292); us.rotation.y = 0.3; scene.add(us);
+    for (const [sw, sh, sd, sy, sz] of [[2.24, 0.18, 1.84, 2.59, 2.55], [2.2, 0.12, 1.05, 1.86, 3.9], [2.2, 0.22, 4.5, 1.42, -1.3]]) { const us = new THREE.Mesh(boxM(sw, sh, sd), M.snowPlain); us.position.set(0, sy, sz); ut.add(us); }
     for (const [x, z] of [[-42, -310], [-41, -309], [-43.2, -309.4], [8, -330], [9.1, -330.6]]) props.barrel(x, z, { color: 0x3d4a3a });
     for (const [x, z] of [[14, -326], [-2, -332]]) { const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.7, 16).rotateX(Math.PI / 2), M.wood); reel.position.set(x, Y + 0.8, z); scene.add(reel); w.addBox(V(x - 0.8, Y, z - 0.4), V(x + 0.8, Y + 1.6, z + 0.4), { walkable: false, cover: true }); }
     // helipad: a faint H under the snow
@@ -652,7 +658,7 @@ export class GaryeongRelay {
     mergeTo(tm, M.wood, scene, { area: 'mtn' });
     const hole = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.9).rotateY(Math.PI / 2), M.black); hole.position.set(ex - 9.45, ey + 1.45, ez); scene.add(hole);
     // edge boulders + invisible walls (the drop to the road is 40 m)
-    const rk = []; for (let a = -1.2; a <= 1.2; a += 0.25) { const x = ex + Math.cos(a) * 10.5, z = ez + Math.sin(a) * 10.5; const gg = new THREE.IcosahedronGeometry(0.7 + rnd() * 0.6, 1); gg.translate(x, ey + 0.2, z); rk.push(gg.toNonIndexed()); }
+    const rk = []; for (let a = -1.2; a <= 1.2; a += 0.25) { const x = ex + Math.cos(a) * 8.4, z = ez + Math.sin(a) * 8.4; const r = 0.7 + rnd() * 0.6; const gg = new THREE.IcosahedronGeometry(r, 1); gg.translate(x, lowUnder(x, z, r) + r * 0.3, z); rk.push(gg.toNonIndexed()); }
     mergeTo(rk.map((r) => { r.computeVertexNormals(); return r; }), M.rockDark, scene, { area: 'mtn' });
     w.addBox(V(ex + 9.5, ey - 5, ez - 12), V(ex + 11, ey + 4, ez + 12), { walkable: false, cover: false });
     w.addBox(V(ex - 10, ey - 5, ez - 12), V(ex + 11, ey + 4, ez - 10.5), { walkable: false, cover: false });
@@ -764,7 +770,8 @@ export class GaryeongRelay {
       g2.strokeStyle = '#3a2a20'; g2.lineWidth = 6; g2.beginPath(); g2.moveTo(40, 270); g2.lineTo(40, 150); g2.lineTo(260, 150); g2.lineTo(330, 150); g2.stroke(); g2.strokeRect(330, 90, 80, 110); g2.beginPath(); g2.moveTo(380, 200); g2.lineTo(380, 290); g2.stroke();
       g2.lineWidth = 3; g2.setLineDash([6, 5]); g2.beginPath(); g2.moveTo(300, 150); g2.lineTo(300, 100); g2.lineTo(330, 100); g2.stroke(); g2.setLineDash([]);
       g2.fillStyle = '#8a1a10'; g2.font = 'bold 14px sans-serif'; g2.fillText('낙반 위험', 205, 140); g2.fillText('동쪽 사갱 출구 →', 360, 282); g2.fillStyle = '#2a2018'; g2.fillText('채굴장', 345, 140); g2.fillText('통기갱', 262, 92); g2.fillText('2갱 입구', 50, 290);
-    }), roughness: 0.8 })); plan.position.set(O.ox + 5.06, 1.6, O.oz + 26); plan.rotation.y = Math.PI / 2; scene.add(plan); this.minePlan = P(5.8, 26);
+    }), roughness: 0.8 })); plan.position.set(O.ox + 15.73, 1.6, O.oz + 22); plan.rotation.y = -Math.PI / 2; scene.add(plan); this.minePlan = P(15.1, 22);
+    { const bb = [boxM(0.1, 1.7, 2.6).translate(O.ox + 15.8, 1.6, O.oz + 22)]; for (const dv of [-1.42, 1.42]) bb.push(boxM(0.18, 3.6, 0.18).translate(O.ox + 15.82, 1.8, O.oz + 22 + dv)); mergeTo(bb, M.mWood, scene, { area: 'mine' }); }
     const cart = new THREE.Group(); cart.position.set(O.ox + 2.5, 0.1, O.oz + 18); scene.add(cart);
     const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 0.9, 4, 1, true).rotateY(Math.PI / 4), M.mRust); cb.position.y = 0.75; cb.scale.set(1, 1, 1.5); cart.add(cb);
     for (const z of [-0.5, 0.5]) for (const x of [-0.32, 0.32]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 10).rotateZ(Math.PI / 2), M.mSteel); wh.position.set(x, 0.18, z); cart.add(wh); }
@@ -772,7 +779,7 @@ export class GaryeongRelay {
     // the stope: timber cribbing pillars, an old winch, the ore chute, a ladder to a gallery, the enemy camp
     const crib = [];
     for (const [u, v] of [[66, 14], [66, 34], [74, 22], [82, 12], [84, 36], [74, 40], [88, 24]]) {
-      for (let y = 0; y < 6.8; y += 0.5) { const odd = Math.round(y / 0.5) % 2; for (const s of [-0.85, 0.85]) crib.push(boxM(odd ? 2.1 : 0.3, 0.28, odd ? 0.3 : 2.1).translate(O.ox + u + (odd ? 0 : s), y + 0.14, O.oz + v + (odd ? s : 0))); }
+      for (let k = 0; k < 28; k++) { const y = k * 0.25, odd = k % 2; for (const s of [-0.85, 0.85]) crib.push(boxM(odd ? 2.1 : 0.3, 0.25, odd ? 0.3 : 2.1).translate(O.ox + u + (odd ? 0 : s), y + 0.125, O.oz + v + (odd ? s : 0))); }
       w.addBox(V(O.ox + u - 1.05, 0, O.oz + v - 1.05), V(O.ox + u + 1.05, 7, O.oz + v + 1.05), { walkable: false, surface: 'wood', cover: true });
     }
     mergeTo(crib, M.mWood, scene, { area: 'mine' });
