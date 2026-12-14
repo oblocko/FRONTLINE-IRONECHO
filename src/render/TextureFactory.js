@@ -315,7 +315,7 @@ export function pbr(name, { repeat = [1, 1], color = 0xffffff, roughness = 1, me
     metalnessMap: hasMetal ? clone(t.roughnessMap) : null,
     color, roughness, metalness: metalness ?? (hasMetal ? 1 : 0),
   });
-  m.normalScale.set(normalScale, normalScale);
+  m.normalScale.set(normalScale, normalScale); m.name = name;   // the surface kind (tools and debugging read it)
   matCache.set(mk, m);
   return m;
 }
