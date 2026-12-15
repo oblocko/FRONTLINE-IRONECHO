@@ -87,9 +87,12 @@ export class Props {
       if (i < segs) {
         const x2 = ax + (bx - ax) * (i + 1) / segs, z2 = az + (bz - az) * (i + 1) / segs; const gy2 = this.world.heightFn(x2, z2);
         const sl = len / segs;
-        const pg = new THREE.PlaneGeometry(sl, height); const uvs = pg.attributes.uv; for (let k = 0; k < uvs.count; k++) uvs.setXY(k, uvs.getX(k) * sl * 5, uvs.getY(k) * height * 5);
+        // the panel follows the slope between its two posts (top edge carries the wire coils) and reaches 10 cm into the ground
+        const ph = height + 0.1, pg = new THREE.PlaneGeometry(sl, ph); const uvs = pg.attributes.uv, pp = pg.attributes.position;
+        for (let k = 0; k < uvs.count; k++) { uvs.setXY(k, uvs.getX(k) * sl * 5, uvs.getY(k) * ph * 5); pp.setY(k, pp.getY(k) + (pp.getX(k) / sl) * (gy2 - gy)); }
+        pg.computeBoundingSphere();
         const panel = new THREE.Mesh(pg, this._fenceMat);
-        panel.position.set((x + x2) / 2, (gy + gy2) / 2 + height / 2, (z + z2) / 2); panel.rotation.y = -ang; panel.castShadow = true;
+        panel.position.set((x + x2) / 2, (gy + gy2) / 2 + height - ph / 2, (z + z2) / 2); panel.rotation.y = -ang; panel.castShadow = true;
         this.scene.add(panel);
         if (wire) {
           const coil = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.008, 3, 10), this._wireMat);
@@ -191,6 +194,10 @@ export class Props {
       const pl = new THREE.PointLight(spec.light.color ?? 0xffd9a0, spec.light.intensity ?? 4, Math.max(w, d) * 1.4, 2);
       pl.position.set(lx, gy + h - 0.2, lz); grp.add(pl);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffeecc })); bulb.position.copy(pl.position); grp.add(bulb);
+      // socket and cord up to the ceiling slab (its underside is at gy + h + 0.25)
+      const fit = new THREE.MeshStandardMaterial({ color: 0x2a2a28, roughness: 0.7 });
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.07, 8), fit); sock.position.set(lx, gy + h - 0.115, lz); grp.add(sock);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.4, 4), fit); cord.position.set(lx, gy + h + 0.07, lz); grp.add(cord);
       grp.userData.light = pl; grp.userData.bulb = bulb;
     }
     grp.userData.floorY = gy + 0.27; grp.userData.L = L; grp.userData.spec = spec;
@@ -231,8 +238,9 @@ export class Props {
       const br = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.06, 0.06), metal); br.position.set(0, k * 2, 0); br.rotation.y = s * Math.PI / 2; br.translateZ(1.1); grp.add(br);
     }
     const cabin = new THREE.Group(); cabin.position.y = 6; grp.add(cabin);
-    const fl = new THREE.Mesh(new THREE.BoxGeometry(3, 0.15, 3), metal); cabin.add(fl);
-    for (let s = 0; s < 4; s++) { const wl = new THREE.Mesh(new THREE.BoxGeometry(3, 1.0, 0.08), metal); wl.position.y = 0.55; wl.rotation.y = s * Math.PI / 2; wl.translateZ(1.46); wl.castShadow = true; cabin.add(wl); }
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.15, 2.98), metal); cabin.add(fl);   // edge tucked inside the walls
+    for (let s = 0; s < 4; s++) { const wl = new THREE.Mesh(new THREE.BoxGeometry(s % 2 ? 2.84 : 3, 1.0, 0.08), metal);   // side walls fit between the front/back walls (no overlapping corners)
+      wl.position.y = 0.55; wl.rotation.y = s * Math.PI / 2; wl.translateZ(1.46); wl.castShadow = true; cabin.add(wl); }
     const roof = new THREE.Mesh(new THREE.ConeGeometry(2.4, 0.8, 4), pbr('corrugated', { color: 0x6a7060 })); roof.position.y = 2.6; roof.rotation.y = Math.PI / 4; roof.castShadow = true; cabin.add(roof);
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.08), metal); p.position.set(sx * 1.4, 1.1, sz * 1.4); cabin.add(p); }
     let spot = null;
@@ -305,12 +313,18 @@ export class Props {
     const mat = pbr('rock', { repeat: [1, 1] });
     for (const pt of points) {
       const g = new THREE.IcosahedronGeometry(pt.r ?? 0.8, 1); const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) { const k = 0.75 + Math.abs(Math.sin(i * 7.31 + pt.x)) * 0.5; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); }
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, mat); const gy = this.world.heightFn(pt.x, pt.z); m.position.set(pt.x, gy + (pt.r ?? 0.8) * 0.2, pt.z); m.rotation.y = pt.x;
+      // displace by position, not vertex index: the icosahedron's faces don't share vertices, so an index-based
+      // factor tore the faces apart (cracks and loose triangles)
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const k = 0.75 + Math.abs(Math.sin(x * 7.31 + y * 3.17 + z * 5.11 + pt.x)) * 0.5; p.setXYZ(i, x * k, y * k * 0.7, z * k); }
+      g.computeVertexNormals(); g.computeBoundingBox();
+      // rest on the lowest ground under the rock so no side hangs over a slope, bottom buried a little
+      const R = pt.r ?? 0.8; let low = this.world.heightFn(pt.x, pt.z);
+      for (let a = 0; a < 8; a++) for (const f of [0.6, 1.25]) low = Math.min(low, this.world.heightFn(pt.x + Math.cos(a * Math.PI / 4) * R * f, pt.z + Math.sin(a * Math.PI / 4) * R * f));
+      const y = low - g.boundingBox.min.y - R * 0.2;
+      const m = new THREE.Mesh(g, mat); m.position.set(pt.x, y, pt.z); m.rotation.y = pt.x;
       m.castShadow = m.receiveShadow = true; this.scene.add(m);
-      const r = (pt.r ?? 0.8) * 0.9;
-      if (r > 0.5) this.world.addBoxCentered(V(pt.x, gy + r * 0.4, pt.z), V(r * 1.6, r * 1.1, r * 1.6), { surface: 'concrete', cover: r > 0.7 });
+      const r = R * 0.9;
+      if (r > 0.5) this.world.addBoxCentered(V(pt.x, y + r * 0.2, pt.z), V(r * 1.6, r * 1.1, r * 1.6), { surface: 'concrete', cover: r > 0.7 });
     }
   }
   grassTufts(count, area, heightFn) {
@@ -448,7 +462,9 @@ function finishRealTruck(g, meshes, canopy) {
   for (const m of meshes) g.add(m);
   const canvasMat = pbr('fabric', { color: 0x5f6448, repeat: [2, 2] });
   // benches along the bed sides (passenger seat height unchanged)
-  for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 4.0), pbr('wood', { color: 0x5c5040 })); b.position.set(s * 0.8, 1.75, -1.35); b.castShadow = true; g.add(b); }
+  for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 4.0), pbr('wood', { color: 0x5c5040 })); b.position.set(s * 0.8, 1.75, -1.35); b.castShadow = true; g.add(b);
+    // legs down to the bed floor (≈1.32)
+    for (const dz of [-1.8, 0, 1.8]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), b.material); leg.position.set(s * 0.8, 1.505, -1.35 + dz); g.add(leg); } }
   // roof tarp on hoops with the sides rolled up (open view out for passengers)
   const canGeo = new THREE.CylinderGeometry(1.08, 1.08, 4.7, 16, 1, true, Math.PI * 0.26, Math.PI * 0.48); canGeo.rotateX(Math.PI / 2); canGeo.rotateZ(Math.PI / 2);
   const can = new THREE.Mesh(canGeo, canvasMat); can.position.set(0, 1.95, -1.4); can.scale.set(1, 1.1, 1); can.material.side = THREE.DoubleSide; can.castShadow = true; can.visible = canopy; g.add(can);
@@ -504,7 +520,9 @@ export function buildTruck({ canopy = true, model = true } = {}) {
   // dim cargo-bay lamp
   const lamp = new THREE.PointLight(0xffc890, 2.2, 5.5, 2); lamp.position.set(0, 2.55, -1.2); g.add(lamp); g.userData.cargoLamp = lamp;
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe0b0 })); bulb.position.copy(lamp.position); g.add(bulb);
-  if (!canopy) { lamp.visible = false; bulb.visible = false; }   // the lamp hangs from the canopy frame
+  // cord from the bulb up to the canopy crown (hoop top at 1.9 + 1.2 × 1.1)
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.66, 4), new THREE.MeshStandardMaterial({ color: 0x222222 })); cord.position.set(0, 2.9, -1.2); g.add(cord);
+  if (!canopy) { lamp.visible = false; bulb.visible = false; cord.visible = false; }   // the lamp hangs from the canopy frame
   return g;
 }
 

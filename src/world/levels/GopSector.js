@@ -175,6 +175,7 @@ export class GopSector {
 
   roadRibbon(r) {
     const hf = this.hf; const pts = [];
+    const lift = r.mat === 'asphalt' ? 0.05 : 0.035;   // where a dirt track meets the paved road, the paved road lies on top
     for (let s = 0; s < r.pts.length - 1; s++) { const [ax, az] = r.pts[s], [bx, bz] = r.pts[s + 1]; const len = Math.hypot(bx - ax, bz - az); const n = Math.max(1, Math.ceil(len / 1.5)); for (let i = 0; i < n; i++) { const t = i / n; pts.push([ax + (bx - ax) * t, az + (bz - az) * t]); } }
     pts.push(r.pts.at(-1));
     const pos = [], uv = [], idx = []; let dist = 0;
@@ -183,7 +184,7 @@ export class GopSector {
       let dx = qx - px, dz = qz - pz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       const nxv = -dz * r.w / 2, nzv = dx * r.w / 2;
       if (i > 0) dist += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
-      for (const s of [-1, 1]) { const vx = x + nxv * s, vz = z + nzv * s; pos.push(vx, hf(vx, vz) + 0.05, vz); uv.push((s + 1) / 2 * r.w / 4, dist / 4); }
+      for (const s of [-1, 1]) { const vx = x + nxv * s, vz = z + nzv * s; pos.push(vx, hf(vx, vz) + lift, vz); uv.push((s + 1) / 2 * r.w / 4, dist / 4); }
       if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
@@ -252,7 +253,12 @@ export class GopSector {
     p.fence(-22, -12, -22, -45, { height: 2.2, wire: false }); p.fence(24, -12, 24, -45, { height: 2.2, wire: false });
     p.fence(-22, -12, -7, -12, { height: 2.2, wire: false }); p.fence(7, -12, 24, -12, { height: 2.2, wire: false });
     // gate barrier
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(6, 0.12, 0.12), new THREE.MeshStandardMaterial({ color: 0xd8d0c0 })); bar.position.set(-25, this.hf(-25, -15) + 1.0, -15); bar.rotation.y = Math.PI / 2; scene.add(bar);
+    // arm on a pivot post (south end) and resting in a fork post (north end)
+    const by = this.hf(-25, -15) + 1.0;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(6, 0.12, 0.12), new THREE.MeshStandardMaterial({ color: 0xd8d0c0 })); bar.position.set(-25, by, -15.1); bar.rotation.y = Math.PI / 2; scene.add(bar);
+    const gpost = pbr('paintedMetal', { color: 0x3d4436 });
+    { const gy0 = Math.min(this.hf(-25, -18.3), this.hf(-25.2, -18.3)) - 0.1, top = by + 0.15; const pv = new THREE.Mesh(new THREE.BoxGeometry(0.3, top - gy0, 0.3), gpost); pv.position.set(-25, (top + gy0) / 2, -18.3); pv.castShadow = true; scene.add(pv); }
+    { const gy1 = this.hf(-25, -12.4) - 0.1, top = by - 0.06; const rp = new THREE.Mesh(new THREE.BoxGeometry(0.1, top - gy1, 0.1), gpost); rp.position.set(-25, (top + gy1) / 2, -12.4); scene.add(rp); }
     p.sign(-27, -11, '제3소초', { sub: 'GOP 3RD OUTPOST', bg: '#2f4a33', rotY: Math.PI / 2 + 0.3, w: 2.2, h: 0.9 });
     // sandbag positions and jersey barriers
     p.sandbagWall(-6, -44, 5, 3); p.sandbagWall(8, -44, 5, 3); p.sandbagWall(-19, -40, 3, 3, 1);
@@ -286,7 +292,7 @@ export class GopSector {
     this.opRadio.pos = V(78.5, fy + 1.1, -34.2);
     p.box(V(0.6, 1.6, 0.4), V(75, fy + 0.8, -37.8), pbr('paintedMetal', { color: 0x4a5540 }), { surface: 'metal' });
     // antenna mast
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 9, 6), pbr('metal')); mast.position.set(81.5, fy + 4.5, -38.5); scene.add(mast);
+    { const base = this.hf(81.5, -38.5) - 0.2, top = fy + 9; const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, top - base, 6), pbr('metal')); mast.position.set(81.5, (top + base) / 2, -38.5); scene.add(mast); }
     // fighting positions around OP (along trench 2)
     p.sandbagWall(74, -47.2, 4, 3, 0, this.hf(74, -47) + 0.0); p.sandbagWall(82, -47.4, 4, 3, 0, this.hf(82, -47));
     p.sandbagWall(89.5, -41, 3, 3, 1, this.hf(89.5, -41));

@@ -274,7 +274,8 @@ export class NewYorkTower {
       w.addBox(V(x0, 0, z0), V(x1, h, z1), { surface: 'concrete', walkable: false });
       if (shop) this.shopfronts(x0, x1, z0, z1);
       (this.bldgs ||= []).push({ x0, x1, z0, z1, h, k });
-      const cornice = new THREE.Mesh(new THREE.BoxGeometry(W + 0.6, 0.5, D + 0.6), M.concDark); cornice.position.set((x0 + x1) / 2, 6, (z0 + z1) / 2); scene.add(cornice);
+      const ce = (this.bldgs.length % 2) * 0.012;   // neighbouring cornices overlap at the party walls: alternate sizes so no face is shared
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(W + 0.6 + ce, 0.5 + ce, D + 0.6 + ce), M.concDark); cornice.position.set((x0 + x1) / 2, 6, (z0 + z1) / 2); scene.add(cornice);
     };
     const wx1 = X.x0 - N.walk;   // west frontage x = -15
     let z = -160;
@@ -331,7 +332,7 @@ export class NewYorkTower {
       // pilasters every ~6 m and a cornice every 4 floors on the street face (shallow relief that catches light)
       for (let z = b.z0 + 0.3; z <= b.z1 - 0.2; z += Math.max(4, D / Math.max(1, Math.round(D / 6)))) relief.push(new THREE.BoxGeometry(0.35, b.h - 6, 0.5).translate(face + nx * 0.17, 6 + (b.h - 6) / 2, z));
       for (let y = 6 + 15.2; y < b.h - 2; y += 15.2) relief.push(new THREE.BoxGeometry(0.4, 0.35, D).translate(face + nx * 0.2, y, (b.z0 + b.z1) / 2));
-      relief.push(new THREE.BoxGeometry(1.0, 1.2, D + 0.6).translate(face + nx * 0.3, b.h - 0.6, (b.z0 + b.z1) / 2));   // crown cornice
+      relief.push(new THREE.BoxGeometry(1.0, 1.2, D + 0.6).translate(face + nx * 0.3, b.h - 0.585, (b.z0 + b.z1) / 2));   // crown cornice
       // fire escapes on the older (stone / brick / ribbon) mid-rises facing the avenue
       if (b.h < 75 && FAC[b.k].kind !== 'curtain' && D >= 16) {
         const zc = (b.z0 + b.z1) / 2 + (rnd() - 0.5) * 4, wid = 6;
@@ -340,9 +341,9 @@ export class NewYorkTower {
           esc.push(new THREE.BoxGeometry(0.04, 0.9, wid).translate(face + nx * 1.18, y + 0.45, zc));                // railing
           esc.push(new THREE.BoxGeometry(0.04, 0.04, wid).translate(face + nx * 1.18, y + 0.9, zc));
           for (const dz of [-wid / 2, wid / 2]) esc.push(new THREE.BoxGeometry(1.2, 0.9, 0.04).translate(face + nx * 0.6, y + 0.45, zc + dz));
-          const st = new THREE.BoxGeometry(0.7, 0.05, 4.6); st.rotateX(Math.atan2(3.8, 4.4) * (Math.floor(y / 3.8) % 2 ? 1 : -1)); esc.push(st.translate(face + nx * 0.75, y + 1.9, zc));   // stair to the next level
+          const st = new THREE.BoxGeometry(0.7, 0.05, 5.78); st.rotateX(Math.atan2(3.8, 4.4) * (Math.floor(y / 3.8) % 2 ? 1 : -1)); esc.push(st.translate(face + nx * 0.75, y + 1.9, zc));   // stair to the next level
         }
-        esc.push(new THREE.BoxGeometry(0.5, 2.6, 0.04).translate(face + nx * 0.9, 8.0, zc + wid / 2 - 0.4));         // drop ladder
+        esc.push(new THREE.BoxGeometry(0.5, 2.6, 0.04).translate(face + nx * 0.9, 8.08, zc + wid / 2 - 0.4));        // drop ladder (top tucked under the first grating)
       }
       // wooden water tank on legs on the roof of low and mid buildings
       if (b.h < 80 && rnd() < 0.75) {
@@ -370,6 +371,8 @@ export class NewYorkTower {
     // bus shelter (east sidewalk), with a lit ad panel
     const bx = 12.6, bz = -100;
     props.box(V(1.6, 0.08, 4.4), V(bx, 2.6, bz), M.steel, { collide: false });
+    for (const [px, pz] of [[bx + 0.74, bz + 2.14], [bx - 0.74, bz + 2.14], [bx + 0.74, bz]]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.42, 8), M.steel); post.position.set(px, 1.355, pz); scene.add(post); }
+    const adF = new THREE.Mesh(new THREE.BoxGeometry(1.56, 2.42, 0.08), M.steel); adF.position.set(bx, 1.355, bz - 2.23); scene.add(adF);
     const glassB = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.2), M.glass); glassB.position.set(bx + 0.78, 1.4, bz); glassB.rotation.y = Math.PI / 2; scene.add(glassB);
     const ad = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.9), new THREE.MeshBasicMaterial({ map: canvasTex('nyad', 128, 176, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#203a5a'); gr.addColorStop(1, '#0a1420'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.fillStyle = '#e8e0c8'; g.font = 'bold 22px sans-serif'; g.fillText('NOCTURNE', 10, 40); g.font = '12px sans-serif'; g.fillText('THE NEW FRAGRANCE', 10, 60); g.fillStyle = '#c8a060'; g.beginPath(); g.ellipse(64, 120, 22, 34, 0, 0, 6.3); g.fill(); }), toneMapped: false })); ad.position.set(bx, 1.4, bz - 2.18); scene.add(ad);
     w.addBox(V(bx + 0.7, 0, bz - 2.2), V(bx + 0.85, 2.6, bz + 2.2), { walkable: false, cover: false }).passBullets = true;
@@ -383,7 +386,7 @@ export class NewYorkTower {
       if ((z > C.z0 - 8 && z < C.z1 + 8) || (x > 0 && z > -24 && z < 34) || rnd() < 0.25) continue;
       const pit = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 1.4), new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 1 })); pit.position.set(x, 0.17, z); scene.add(pit);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 3.2, 7), new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.9 })); trunk.position.set(x, 1.75, z); scene.add(trunk);
-      for (let i = 0; i < 6; i++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, 1.6, 4), trunk.material); br.position.set(x + (rnd() - 0.5) * 0.8, 3.6 + rnd() * 0.8, z + (rnd() - 0.5) * 0.8); br.rotation.set((rnd() - 0.5) * 1.4, 0, (rnd() - 0.5) * 1.4); scene.add(br); }   // bare March branches
+      for (let i = 0; i < 6; i++) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, 1.6, 4), trunk.material); rnd(); const by = 2.75 + rnd() * 0.5; rnd(); br.rotation.set((rnd() - 0.5) * 1.4, 0, (rnd() - 0.5) * 1.4); const d = new THREE.Vector3(0, 1, 0).applyEuler(br.rotation); br.position.set(x + d.x * 0.76, by + d.y * 0.76, z + d.z * 0.76); scene.add(br); }   // bare March branches
       for (const [dx, dz, sx2, sz2] of [[0, -0.7, 1.4, 0.04], [0, 0.7, 1.4, 0.04], [-0.7, 0, 0.04, 1.4], [0.7, 0, 0.04, 1.4]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(sx2, 0.45, sz2), M.steel); f.position.set(x + dx, 0.38, z + dz); scene.add(f); }
       w.addBoxCentered(V(x, 1, z), V(0.3, 2, 0.3), { surface: 'wood', walkable: false });
     }
@@ -443,8 +446,9 @@ export class NewYorkTower {
       win.position.set(face + nx * 0.03, 2, zc); win.rotation.y = nx > 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(win);
       const names = ['DELI', 'PHARMACY', 'BAGELS', 'DRY CLEANING', 'WINE & SPIRITS', 'NAIL SALON', 'PIZZA', 'BANK', 'SHOES', 'HARDWARE', 'FLORIST', 'OPTICAL'];
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.8, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(names[Math.floor(rnd() * names.length)], '', ['#1a1a1a', '#6a1a1a', '#1a2a4a', '#2a3a2a'][i % 4], '#f0f0e8'), toneMapped: false }));
-      sg.position.set(face + nx * 0.06, 4.1, zc); sg.rotation.y = win.rotation.y; scene.add(sg);
-      const rot = win.rotation.y, at = (o, y, dz = 0) => (g) => { g.position.set(face + nx * o, y, zc + dz); g.rotation.y = rot; scene.add(g); return g; };
+      sg.position.set(face + nx * 0.056, 4.1, zc); sg.rotation.y = win.rotation.y; scene.add(sg);
+      const sgb = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.84, len * 0.8 + 0.14), M.black); sgb.position.set(face + nx * 0.026, 4.1, zc); scene.add(sgb);
+      const rot = win.rotation.y, at = (o, y, dz = 0) => (g) => { g.position.set(face + nx * o, y, zc + dz); g.rotation.y = rot; g.userData.area = 'street'; scene.add(g); return g; };
       // printed fabric awning (half the shops), and the small things a New York front has: an OPEN neon in the
       // window, a projecting blade or point sign (own random stream so the rest of the street is unchanged)
       if (rnd() < 0.5) at(0.02, 3.75)(SK.awning(['DELI', 'BAGELS', 'PIZZA', 'FLORIST', 'WINE & SPIRITS'][i % 5], { w: Math.min(len, 6), depth: 1.3, drop: 0.45, color: ['#6a1a1a', '#1a3a2a', '#1a1a2a'][i % 3], ink: '#f0e8d8', font: 'serif', sub: 'EST. 1987 · OPEN 7 DAYS' }));
@@ -467,7 +471,7 @@ export class NewYorkTower {
     for (const z of [C.z0 + 1, C.z1 - 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.2, 5, 0.3), M.mullion); m.position.set(C.x1, 2.5, z); scene.add(m); }
     const gl = new THREE.Mesh(new THREE.PlaneGeometry(C.z1 - C.z0 - 2, 3.4), M.glass); gl.position.set(C.x1, 1.9, (C.z0 + C.z1) / 2); gl.rotation.y = Math.PI / 2; scene.add(gl);
     // the café: printed awning, a chalk A-frame by the door, pendants over the bar, a neon line on the back wall
-    const zc = (C.z0 + C.z1) / 2, put = (g, x, y, z, r = Math.PI / 2) => { g.position.set(x, y, z); g.rotation.y = r; scene.add(g); return g; };
+    const zc = (C.z0 + C.z1) / 2, put = (g, x, y, z, r = Math.PI / 2) => { g.position.set(x, y, z); g.rotation.y = r; g.userData.area = 'street'; scene.add(g); return g; };
     put(SK.awning('MERIDIAN', { w: C.z1 - C.z0 - 1, depth: 1.8, drop: 0.6, color: '#1e3a2a', ink: '#f0e6c8', font: 'serif', sub: 'ESPRESSO · BAKERY · SINCE 1994' }), C.x1 + 0.05, 4.05, zc);
     put(SK.aFrame('TODAY', { sub: 'pumpkin latte · rye loaf', bg: '#1a1a1a', fg: '#f0e6c8', chalk: true }), C.x1 + 1.6, 0, C.z0 + 2.2);
     put(SK.neon('fresh bread daily', { color: '#ffb070', h: 0.5 }), C.x0 + 0.32, 3.1, zc);
@@ -562,7 +566,8 @@ export class NewYorkTower {
     for (const e of NY.elevators) {
       const door = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.6, 1.6), M.bronze); door.position.set(e.x - 0.62, 1.4, e.z); scene.add(door);
       const fr = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.0, 2.0), M.black); fr.position.set(e.x - 0.58, 1.5, e.z); scene.add(fr);
-      const ind = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.14), M.lampGlow); ind.position.set(e.x - 0.67, 3.2, e.z); ind.rotation.y = -Math.PI / 2; scene.add(ind);
+      const ind = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.14), M.lampGlow); ind.position.set(e.x - 0.636, 3.15, e.z); ind.rotation.y = -Math.PI / 2; scene.add(ind);
+      const indH = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.7), M.black); indH.position.set(e.x - 0.58, 3.15, e.z); scene.add(indH);
     }
     // security desk (cover), turnstile line with gaps, planters, benches, columns
     props.box(V(1.2, 1.1, 10), V(25, 0.6, 0), M.granite, { surface: 'concrete' });
@@ -573,7 +578,7 @@ export class NewYorkTower {
     for (const [x, z] of [[29, -10], [29, 10], [37, -10], [37, 10]]) { const c = props.box(V(1.0, L.h, 1.0), V(x, L.h / 2, z), M.granite, { surface: 'concrete', walkable: false }); c.castShadow = false; }
     for (const z of [-12, 12]) props.box(V(3, 0.45, 0.6), V(20.5, 0.28, z), M.wood, { surface: 'wood' });
     const art = new THREE.Mesh(new THREE.PlaneGeometry(9, 4), new THREE.MeshStandardMaterial({ map: canvasTex('nyart', 512, 256, (g2, W, H) => { g2.fillStyle = '#1a1c22'; g2.fillRect(0, 0, W, H); for (let i = 0; i < 9; i++) { g2.fillStyle = ['#b8a070', '#6a7a8a', '#d8d0c0', '#3a4a5a'][i % 4]; g2.fillRect(30 + i * 52, 40 + (i % 3) * 20, 40, H - 80 - (i % 3) * 30); } }), roughness: 0.5 }));
-    art.position.set(41.94, 5.6, 0); art.rotation.y = -Math.PI / 2; scene.add(art);
+    art.position.set(41.988, 5.6, 0); art.rotation.y = -Math.PI / 2; scene.add(art);
     for (let x = 18; x < 42; x += 6) for (const z of [-12, 0, 12]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 16), M.lampGlow); l.position.set(x, L.h - 0.02, z); scene.add(l); }
     for (const [x, z] of [[20, -8], [20, 8], [32, 0], [38, -12], [38, 12], [26, -16], [26, 16]]) this.anchors.push({ pos: V(x, L.h - 1, z), color: 0xfff0d8, power: 30, dist: 16, area: 'street' });
   }
@@ -606,9 +611,9 @@ export class NewYorkTower {
     w.addBox(V(C.x0, 0, C.z0), V(C.x1, O.h, C.z1), { walkable: false });
     for (const z of [-4.5, -1.5, 1.5, 4.5]) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.4, 1.2), M.metal); d.position.set(C.x0 - 0.03, 1.25, z); scene.add(d); }
     const fd = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 0.08), new THREE.MeshStandardMaterial({ color: 0x5a5e62, metalness: 0.6, roughness: 0.5 })); fd.position.set(NY.freightDoor.x, 1.35, C.z1 + 0.04); fd.userData.dynamic = true; scene.add(fd); this.freightDoorMesh = fd;
-    const fsign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.3), new THREE.MeshBasicMaterial({ map: signTexture('FREIGHT', 'SERVICE ONLY', '#5a1a1a', '#ffffff'), toneMapped: false })); fsign.position.set(NY.freightDoor.x, 2.95, C.z1 + 0.05); scene.add(fsign);
+    const fsign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.3), new THREE.MeshBasicMaterial({ map: signTexture('FREIGHT', 'SERVICE ONLY', '#5a1a1a', '#ffffff'), toneMapped: false })); fsign.position.set(NY.freightDoor.x, 2.95, C.z1 + 0.012); scene.add(fsign);
     const sd = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.2, 0.06), M.metal); sd.position.set(NY.stairDoor.x, 1.15, C.z0 - 0.03); scene.add(sd);
-    const ex = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ color: 0x20c040, toneMapped: false })); ex.position.set(NY.stairDoor.x, 2.5, C.z0 - 0.05); ex.rotation.y = Math.PI; scene.add(ex);
+    const ex = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.22, 0.05), new THREE.MeshBasicMaterial({ color: 0x20c040, toneMapped: false })); ex.position.set(NY.stairDoor.x, 2.5, C.z0 - 0.024); scene.add(ex);
     const logo = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.8), new THREE.MeshBasicMaterial({ map: signTexture('KESTREL RISK ADVISORY', 'FLOOR 32', '#1a1e24', '#c8d0d8'), toneMapped: false })); logo.position.set(C.x0 - 0.04, 2.9, 0); logo.rotation.y = -Math.PI / 2; scene.add(logo);
     // reception desk in front of the lifts
     props.box(V(1.0, 1.05, 4.5), V(209.5, 0.55, 0), M.desk, { surface: 'wood' });
@@ -622,7 +627,9 @@ export class NewYorkTower {
       for (let i = 0; i < n; i++) for (const s of [-1, 1]) {
         const u = (i + 0.5) * 1.6 - L / 2; const mx = along ? cx + u : cx + s * 0.45, mz = along ? cz + s * 0.45 : cz + u;
         const mon = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.55 : 0.04, 0.34, along ? 0.04 : 0.55), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, emissive: 0xffffff, emissiveMap: screenTex(i + (s > 0 ? 2 : 0)), emissiveIntensity: rnd() < 0.7 ? 0.5 : 0 })); mon.position.set(mx, 0.98, mz); scene.add(mon);
-        const ch = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), M.chair); ch.position.set(along ? mx : cx + s * 1.15, 0.5, along ? cz + s * 1.15 : mz); ch.rotation.y = rnd() * 0.6 - 0.3; scene.add(ch);
+        const ch = new THREE.Group(); ch.position.set(along ? mx : cx + s * 1.15, 0.1, along ? cz + s * 1.15 : mz); ch.rotation.y = (along ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI / 2 : -Math.PI / 2)) + rnd() * 0.6 - 0.3; ch.userData.area = 'office'; scene.add(ch);
+        const chP = [[new THREE.BoxGeometry(0.5, 0.09, 0.48), 0, 0.42, 0], [new THREE.BoxGeometry(0.46, 0.52, 0.06), 0, 0.72, 0.23], [new THREE.CylinderGeometry(0.03, 0.03, 0.36, 6), 0, 0.2, 0], [new THREE.CylinderGeometry(0.27, 0.29, 0.04, 10), 0, 0.02, 0]];
+        for (const [geo, px, py, pz] of chP) { const pc = new THREE.Mesh(geo, M.chair); pc.position.set(px, py, pz); ch.add(pc); }
       }
       w.addBoxCentered(V(cx, 0.38, cz), V(sx, 0.76, sz), { surface: 'wood', cover: true, walkable: false });
     };
@@ -633,7 +640,7 @@ export class NewYorkTower {
     // glass meeting rooms along the south-west (z 11..19.6, x 200..213) with a solid back wall
     for (const z of [11]) { this.pane(200.3, z, 205, z, 0.1, O.h, { area: 'office' }); this.pane(206.6, z, 213, z, 0.1, O.h, { area: 'office' }); }
     this.pane(213, 11, 213, 19.6, 0.1, O.h, { area: 'office' }); this.pane(206.5, 11, 206.5, 19.6, 0.1, O.h, { area: 'office' });
-    for (const [x, z] of [[203.4, 15.5], [209.8, 15.5]]) { props.box(V(2.6, 0.75, 1.3), V(x, 0.38, z), M.wood, { surface: 'wood' }); const tv = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.05), M.black); tv.position.set(x, 1.6, 19.3); scene.add(tv); }
+    for (const [x, z] of [[203.4, 15.5], [209.8, 15.5]]) { props.box(V(2.6, 0.75, 1.3), V(x, 0.38, z), M.wood, { surface: 'wood' }); const tv = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.05), M.black); tv.position.set(x, 1.37, 15.75); scene.add(tv); const neck = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.05), M.black); neck.position.set(x, 0.86, 15.79); scene.add(neck); const foot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.26), M.black); foot.position.set(x, 0.77, 15.75); scene.add(foot); }
     // server room: glass west and south walls, a door gap, racks in rows (cover), cold LEDs
     this.pane(S.x0, S.z0 + 0.3, S.x0, -13, 0.1, O.h, { area: 'office' }); this.pane(S.x0, -11, S.x0, S.z1, 0.1, O.h, { area: 'office' });
     this.pane(S.x0, S.z1, S.x1, S.z1, 0.1, O.h, { area: 'office' });
@@ -679,6 +686,7 @@ export class NewYorkTower {
     // guide rails, counterweight rails, cables, a lamp on the car
     for (const z of [S.z0 + 0.15, S.z1 - 0.15]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, H + 2, 0.12), M.steel); r.position.set(cx, H / 2 - 1, z); scene.add(r); }
     const cw = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3, 0.9), M.steel); cw.position.set(S.x1 - 0.4, 6, 0); cw.userData.dynamic = true; scene.add(cw); this.counterweight = cw;
+    for (const dz of [-0.2, 0, 0.2]) { const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 60, 4), M.steel); rope.position.set(0, 31.4, dz); cw.add(rope); }
     // the car: roof deck (walkable, moved by script), cab below, a crosshead and a work lamp
     const car = new THREE.Group(); car.userData.dynamic = true;
     const roof = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.12, 3.3), new THREE.MeshStandardMaterial({ map: canvasTex('nycarroof', 128, 128, (g2, W2, H2) => { g2.fillStyle = '#4a4c4e'; g2.fillRect(0, 0, W2, H2); for (let i = 0; i < 2000; i++) { g2.fillStyle = `rgba(0,0,0,${Math.random() * 0.2})`; g2.fillRect(Math.random() * W2, Math.random() * H2, 2, 2); } g2.strokeStyle = '#2a2a2a'; for (let x = 0; x < W2; x += 16) { g2.beginPath(); g2.moveTo(x, 0); g2.lineTo(x + 8, H2); g2.stroke(); } }), metalness: 0.5, roughness: 0.6 })); roof.position.y = -0.06; car.add(roof);
@@ -686,7 +694,7 @@ export class NewYorkTower {
     const xh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.1, 3.2), M.yellow); xh.position.set(0, 0.55, 0); car.add(xh);
     const hatch = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.7), M.steel); hatch.position.set(-0.9, 0.02, 0.9); car.add(hatch);
     for (const s of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, 3.2), M.yellow); rail.position.set(1.55, 0.45, 0); car.add(rail); const r2 = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.9, 0.05), M.yellow); r2.position.set(0, 0.45, s * 1.6); car.add(r2); }
-    const ctl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.2), new THREE.MeshStandardMaterial({ color: 0xd8a818 })); ctl.position.set(1.2, 1.0, -1.2); car.add(ctl);
+    const ctl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.2), new THREE.MeshStandardMaterial({ color: 0xd8a818 })); ctl.position.set(1.42, 0.75, -1.2); car.add(ctl);
     const lampL = new THREE.PointLight(0xfff0d0, 14, 10, 2); lampL.position.set(0, 1.5, 0); car.add(lampL);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), M.workGlow); bulb.position.set(0, 1.45, 0); car.add(bulb);
     for (const dz of [-0.2, 0, 0.2]) { const cbl = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 60, 4), M.steel); cbl.position.set(0, 30, dz); car.add(cbl); }
@@ -712,7 +720,7 @@ export class NewYorkTower {
     box(401.7, 410.4, 0, 2.8, 1.3, 1.6, M.wall); box(401.7, 413.3, 0, 2.8, -1.6, -1.3, M.wall); box(413, 413.3, 0, 2.8, -1.3, 8, M.wall); box(410.1, 410.4, 0, 2.8, 1.6, 8, M.wall);
     box(401.7, 413.3, 2.8, 3.0, -1.6, 8, M.concDark, true, { cover: false });
     for (const [x, z] of [[405, 0], [411.7, 4]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.12), M.workGlow); b.position.set(x, 2.78, z); scene.add(b); this.anchors.push({ pos: V(x, 2.5, z), color: 0xfff0d0, power: 10, dist: 7, area: 'under' }); }
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.3), new THREE.MeshBasicMaterial({ map: signTexture('TRACK ACCESS', 'AUTHORIZED ONLY', '#c8a020', '#141414'), toneMapped: false })); door.position.set(411.7, 2.58, 7.55); door.rotation.y = Math.PI; scene.add(door);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.3), new THREE.MeshBasicMaterial({ map: signTexture('TRACK ACCESS', 'AUTHORIZED ONLY', '#c8a020', '#141414'), toneMapped: false })); door.position.set(411.7, 3.0, 7.588); door.rotation.y = Math.PI; scene.add(door);
     // tunnel shell: north wall behind the platforms, south wall, ceiling; track bed, ties, rails, third rail cover
     // north wall, with the TRACK ACCESS doorway where the service corridor comes out (x 410.4..413)
     box(P.x0 - 1, 410.4, -1.2, 4.6, P.z0 - 0.4, P.z0, M.soot); box(413, T.x1, -1.2, 4.6, P.z0 - 0.4, P.z0, M.soot);
@@ -738,7 +746,7 @@ export class NewYorkTower {
     for (let x = 520; x < T.x1 - 40; x += 90) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.3), M.black); s.position.set(x, 2.6, 19.3); scene.add(s); const l = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), rnd() < 0.5 ? M.red : M.green); l.position.set(x - 0.11, 2.75, 19.3); scene.add(l); this.signals.push(l); }
     // work lights along the north wall every 15 m (sparse pools of light in the dark)
     const glows = [];
-    for (let x = T.x0 + 8; x < T.x1; x += 15) { glows.push(new THREE.BoxGeometry(0.4, 0.12, 0.12).translate(x, 3.6, P.z0 + 0.15)); if ((x - T.x0) % 30 < 15) this.anchors.push({ pos: V(x, 3.4, 15), color: 0xffe0b0, power: 12, dist: 11, area: 'under' }); }
+    for (let x = T.x0 + 8; x < T.x1; x += 15) { glows.push(new THREE.BoxGeometry(0.4, 0.12, 0.12).translate(x, 3.6, P.z0 + 0.058)); if ((x - T.x0) % 30 < 15) this.anchors.push({ pos: V(x, 3.4, 15), color: 0xffe0b0, power: 12, dist: 11, area: 'under' }); }
     scene.add(new THREE.Mesh(mergeGeometries(glows), M.workGlow));
     // track bed fence along the tunnel north edge beyond the platforms (keeps walkers on platforms)
     // maintenance platform (z 8..14, y 0): concrete, yellow edge, tool lockers, a gang box, the second work car
@@ -753,7 +761,7 @@ export class NewYorkTower {
     for (let x = St.x0 + 8; x < St.x1 - 4; x += 16) {
       const nm = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.9), new THREE.MeshStandardMaterial({ map: signTexture('HOLLIS ST', '', '#3a5a6a', '#e8e0c8'), roughness: 0.4 })); nm.position.set(x, 2.3, St.z0 + 0.12); scene.add(nm);
     }
-    for (let x = St.x0 + 4; x < St.x1; x += 8) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.4, 0.4), M.tile); c.position.set(x, 2.2, St.z1 - 1.2); scene.add(c); w.addBoxCentered(V(x, 2.2, St.z1 - 1.2), V(0.4, 4.4, 0.4), { walkable: false }); this.anchors.push({ pos: V(x, 3.6, 11), color: 0xffd8a0, power: 14, dist: 10, area: 'under' }); const lmp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), M.lampGlow); lmp.position.set(x, 3.8, 10.5); scene.add(lmp); }
+    for (let x = St.x0 + 4; x < St.x1; x += 8) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.4, 0.4), M.tile); c.position.set(x, 2.2, St.z1 - 1.2); scene.add(c); w.addBoxCentered(V(x, 2.2, St.z1 - 1.2), V(0.4, 4.4, 0.4), { walkable: false }); this.anchors.push({ pos: V(x, 3.6, 11), color: 0xffd8a0, power: 14, dist: 10, area: 'under' }); const lmp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), M.lampGlow); lmp.position.set(x, 3.8, 10.5); scene.add(lmp); const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.48, 5), M.steel); rod.position.set(x, 4.18, 10.5); scene.add(rod); const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.06, 10), M.steel); cup.position.set(x, 3.99, 10.5); scene.add(cup); }
     const stair = new THREE.Mesh(new THREE.BoxGeometry(4, 4.4, 0.2), new THREE.MeshStandardMaterial({ map: canvasTex('nygate', 128, 128, (g2, W2, H2) => { g2.fillStyle = '#141414'; g2.fillRect(0, 0, W2, H2); g2.fillStyle = '#5a5a58'; for (let x = 0; x < W2; x += 10) g2.fillRect(x, 0, 3, H2); for (let y = 0; y < H2; y += 32) g2.fillRect(0, y, W2, 3); }), roughness: 0.6 })); stair.position.set(St.x0 + 35, 2.2, St.z0 + 0.15); scene.add(stair);
     for (const x of [St.x0 + 20, St.x0 + 50]) props.box(V(2.0, 0.5, 0.6), V(x, 0.25, St.z0 + 1.2), M.wood, { surface: 'wood' });
     w.addBox(V(T.x0, NY.bed, P.z0), V(P.x0, 4, P.z1), { walkable: false });
@@ -780,7 +788,7 @@ export class NewYorkTower {
     const win = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.6, 2.2), new THREE.MeshStandardMaterial({ color: 0x1a2228, roughness: 0.1, metalness: 0.5 })); win.position.set(3.1, 2.3, 0); g.add(win);
     for (const z of [-1.2, 1.2]) { const r = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.05, 0.05), M.yellow); r.position.set(-1, 2.0, z); g.add(r); for (let x = -3.8; x <= 1.8; x += 1.4) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.9, 0.05), M.yellow); p.position.set(x, 1.55, z); g.add(p); } }
     const crate = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 1.4), M.metal); crate.position.set(-3.2, 1.48, 0); g.add(crate);
-    for (const z of [-0.8, 0.8]) { const hl = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12), M.workGlow); hl.position.set(4.02, 1.4, z); hl.rotation.y = Math.PI / 2; g.add(hl); const tl = new THREE.Mesh(new THREE.CircleGeometry(0.1, 10), M.red); tl.position.set(-4.02, 1.3, z); tl.rotation.y = -Math.PI / 2; g.add(tl); }
+    for (const z of [-0.8, 0.8]) { const hl = new THREE.Mesh(new THREE.CircleGeometry(0.13, 12), M.workGlow); hl.position.set(4.02, 1.4, z); hl.rotation.y = Math.PI / 2; g.add(hl); const tl = new THREE.Mesh(new THREE.CircleGeometry(0.1, 10), M.red); tl.position.set(-4.005, 1.0, z); tl.rotation.y = -Math.PI / 2; g.add(tl); }
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa020, toneMapped: false })); beacon.position.set(3.1, 2.85, 0); g.add(beacon); g.userData.beacon = beacon;
     const head = new THREE.SpotLight(0xfff0d0, 0, 60, 0.45, 0.5, 1.2); head.position.set(4.1, 1.5, 0); const tgt = new THREE.Object3D(); tgt.position.set(30, 0.5, 0); g.add(tgt); head.target = tgt; g.add(head); g.userData.head = head;
     return g;

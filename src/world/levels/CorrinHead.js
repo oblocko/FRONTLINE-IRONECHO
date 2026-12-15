@@ -331,7 +331,7 @@ export class CorrinHead {
     for (const [x, z, top, s] of [[-80.5, 42.4, -33.6, 1.6], [-78.6, 41.6, -32.3, 1.4]]) { props.box(V(s, top - CH.SHELF + 1, s), V(x, (top + CH.SHELF - 1) / 2, z), M.rockDark, { surface: 'concrete' }); }
     // the ledge: a weathered shelf of rock with an iron handline pinned along the wall
     props.box(V(L.x1 - L.x0, 1.2, L.z1 - L.z0), V((L.x0 + L.x1) / 2, L.y - 0.6, (L.z0 + L.z1) / 2), M.rock, { surface: 'concrete' });
-    const LD = CH.landing0; props.box(V(LD.x1 - LD.x0, 1.2, LD.z1 - LD.z0), V((LD.x0 + LD.x1) / 2, L.y - 0.6, (LD.z0 + LD.z1) / 2), M.rock, { surface: 'concrete' });
+    const LD = CH.landing0; props.box(V(LD.x1 - LD.x0, 1.2, LD.z1 - LD.z0), V((LD.x0 + LD.x1) / 2, L.y - 0.605, (LD.z0 + LD.z1) / 2), M.rock, { surface: 'concrete' });
     const line = []; for (let x = L.x0; x < L.x1; x += 3) { line.push(new THREE.BoxGeometry(0.05, 0.05, 0.3).translate(x, L.y + 1.05, 40.15)); } line.push(new THREE.CylinderGeometry(0.015, 0.015, L.x1 - L.x0, 4).rotateZ(Math.PI / 2).translate((L.x0 + L.x1) / 2, L.y + 1.05, 40.3));
     scene.add(new THREE.Mesh(mergeGeometries(line.map((q) => q.toNonIndexed())), M.rust));
     // the torn-off lower flight of the stair: twisted steel hanging toward the sea
@@ -352,8 +352,9 @@ export class CorrinHead {
     w.addBox(V(-36, L.y, 42.9), V(-28.4, -15, 43.0), { walkable: false, cover: false });             // outer rail
     w.addBox(V(-28.4, L.y, 40.2), V(-28.3, -15, 43.0), { walkable: false, cover: false });
     // the upper flights to the top (Nadia's way; a chained gate at their foot keeps Daniel to the pump house)
-    for (let k = 0; k < 4; k++) { const y0 = P.y + k * 4.5, y1 = y0 + 4.5; const xa = k % 2 ? -26 : -32, xb = k % 2 ? -32 : -26; const za = k % 2 ? 41.6 : 40.2; const n = Math.round(4.5 / 0.2), run = (xb - xa) / n; for (let i = 0; i < n; i++) stepsG.push(new THREE.BoxGeometry(Math.abs(run) + 0.02, 0.05, 1.2).translate(xa + run * (i + 0.5), y0 + 0.2 * (i + 1), za + 0.6)); stepsG.push(boxM(1.8, 0.08, 2.6).translate(k % 2 ? -32.9 : -25.1, y1, 41.5)); }
+    for (let k = 0; k < 4; k++) { const y0 = P.y + k * 4.5, y1 = y0 + 4.5; const xa = k % 2 ? -26 : -32, xb = k % 2 ? -32 : -26; const za = k % 2 ? 41.6 : 40.2; const n = Math.round(4.5 / 0.2), run = (xb - xa) / n, rise = 4.5 / n; for (let i = 0; i < n; i++) stepsG.push(new THREE.BoxGeometry(Math.abs(run) + 0.02, 0.05, 1.2).translate(xa + run * (i + 0.5), y0 + rise * (i + 1) - 0.025, za + 0.6)); const sl = Math.hypot(xb - xa, 4.5), sa = Math.atan2(4.5, xb - xa); for (const zz of [za - 0.025, za + 1.225]) { stepsG.push(new THREE.BoxGeometry(sl, 0.22, 0.05).rotateZ(sa).translate((xa + xb) / 2, (y0 + y1) / 2 + 0.06, zz)); railG.push(new THREE.CylinderGeometry(0.025, 0.025, sl, 5).rotateZ(Math.PI / 2 + sa).translate((xa + xb) / 2, (y0 + y1) / 2 + 1.0, zz)); } stepsG.push(boxM(1.8, 0.08, 2.6).translate(k % 2 ? -32.9 : -25.1, y1, 41.5)); }
     w.addBox(V(-33.6, P.y, 40.1), V(-33.4, P.y + 2.2, 41.5), { walkable: false });
+    lnd(-34.4, -32, P.y, 40.2, 41.4);
     const gate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 1.3), M.rust); gate.position.set(-33.5, P.y + 0.6, 40.8); scene.add(gate);
     const sm = new THREE.Mesh(mergeGeometries(stepsG.map((q) => q.toNonIndexed())), M.grate); sm.castShadow = true; scene.add(sm);
     scene.add(new THREE.Mesh(mergeGeometries(railG.map((q) => q.toNonIndexed())), M.yellow));
@@ -368,7 +369,7 @@ export class CorrinHead {
     const H = CH.pumpHouse; const ph = new THREE.Mesh(boxM(H.x1 - H.x0, 5.5, H.z1 - H.z0, 3, 3), M.conc); ph.position.set((H.x0 + H.x1) / 2, P.y + 2.75, (H.z0 + H.z1) / 2); ph.castShadow = true; scene.add(ph);
     w.addBox(V(H.x0, P.y, H.z0), V(H.x1, P.y + 5.5, H.z1), { walkable: false, surface: 'concrete' });
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 0.08), M.rust); door.position.set(CH.pumpDoor.x, P.y + 1.1, H.z1 + 0.04); scene.add(door);
-    const ds = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({ map: signTexture('PUMP HOUSE 2', 'SEAWATER INTAKE · AUTHORISED ONLY', '#c8a020', '#141414'), toneMapped: false })); ds.position.set(CH.pumpDoor.x, P.y + 2.5, H.z1 + 0.05); scene.add(ds);
+    const ds = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({ map: signTexture('PUMP HOUSE 2', 'SEAWATER INTAKE · AUTHORISED ONLY', '#c8a020', '#141414'), toneMapped: false })); ds.position.set(CH.pumpDoor.x, P.y + 2.5, H.z1 + 0.012); scene.add(ds);
     this.anchors.push({ pos: V(CH.pumpDoor.x + 1.2, P.y + 2.6, H.z1 + 1.4), color: 0xffb060, power: 5, dist: 11, area: 'ext' });
     const bulk = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), M.lamp); bulk.position.set(CH.pumpDoor.x + 1.2, P.y + 2.8, H.z1 + 0.15); scene.add(bulk); this.glow(V(CH.pumpDoor.x + 1.2, P.y + 2.8, H.z1 + 0.3), 0xffb060, 2.2);
     // intake pipes down the rock into the sea, louvred vents on the house
@@ -396,6 +397,8 @@ export class CorrinHead {
     this.barrier = new THREE.Mesh(new THREE.BoxGeometry(8, 0.12, 0.12), new THREE.MeshStandardMaterial({ map: canvasTex('ch_bar', 64, 8, (g2, W2) => { for (let x = 0; x < W2; x += 16) { g2.fillStyle = '#d82020'; g2.fillRect(x, 0, 8, 8); g2.fillStyle = '#f0f0f0'; g2.fillRect(x + 8, 0, 8, 8); } }) }));
     this.barrier.position.set(G.x, 1.0, G.z); this.barrier.userData.dynamic = true; scene.add(this.barrier);
     const gs = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), new THREE.MeshBasicMaterial({ map: signTexture('CORRIN HEAD', 'SABLE RIDGE DATA SERVICES · NO ENTRY', '#1a2a3a', '#e8f0f8'), toneMapped: false })); gs.position.set(G.x + 9, 2.2, G.z - 6); gs.rotation.y = Math.PI; scene.add(gs);
+    const gsb = new THREE.Mesh(new THREE.BoxGeometry(5.1, 1.3, 0.06), M.paint); gsb.position.set(G.x + 9, 2.2, G.z - 5.964); scene.add(gsb);
+    for (const sx of [-2.3, 2.3]) { const pst = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.85, 8), M.paint); pst.position.set(G.x + 9 + sx, 1.42, G.z - 5.87); scene.add(pst); }
     // road to the gate from the north and the coast road west
     const road = (pts, wd, mat) => { const P2 = []; for (let s = 0; s < pts.length - 1; s++) { const [ax, az] = pts[s], [bx, bz] = pts[s + 1]; const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 3)); for (let i = 0; i < n; i++) { const t = i / n; P2.push([ax + (bx - ax) * t, az + (bz - az) * t]); } } P2.push(pts.at(-1)); const pos = [], uv = [], idx = []; let dist = 0; for (let i = 0; i < P2.length; i++) { const [x, z] = P2[i]; const [px, pz] = P2[Math.max(0, i - 1)], [qx, qz] = P2[Math.min(P2.length - 1, i + 1)]; let dx = qx - px, dz = qz - pz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (i) dist += Math.hypot(x - P2[i - 1][0], z - P2[i - 1][1]); for (const s of [-1, 1]) { const vx = x - dz * wd / 2 * s, vz = z + dx * wd / 2 * s; pos.push(vx, heightAt(vx, vz) + 0.06, vz); uv.push((s + 1) / 2 * wd / 4, dist / 4); } if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -3; scene.add(m); };
     const rm = pbr('asphalt', { color: 0x4a4a4a, key: 'ch_road' });
@@ -423,12 +426,20 @@ export class CorrinHead {
     for (const [x, z, h] of [[118, -110, 46], [-32, -110, 32]]) {
       const lat = []; for (let y = 0; y < h; y += 3) { for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]) lat.push(new THREE.BoxGeometry(0.08, 3, 0.08).translate(x + a * (1 - y / h * 0.6), y + 1.5, z + b * (1 - y / h * 0.6))); lat.push(new THREE.BoxGeometry(1.6 * (1 - y / h * 0.6), 0.06, 0.06).translate(x, y, z - 0.8 * (1 - y / h * 0.6))); }
       scene.add(new THREE.Mesh(mergeGeometries(lat.map((q) => q.toNonIndexed())), M.paint));
-      for (const y of [h * 0.5, h]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), M.redLamp.clone()); b.position.set(x, y + 0.2, z); b.userData.dynamic = true; scene.add(b); this.beacons.push(b); }
+      for (const y of [h * 0.5, h]) { const ps = 1.6 * (1 - y / h * 0.6) + 0.08; const plate = new THREE.Mesh(new THREE.BoxGeometry(ps, 0.06, ps), M.paint); plate.position.set(x, y + 0.01, z); scene.add(plate); const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), M.redLamp.clone()); b.position.set(x, y + 0.2, z); b.userData.dynamic = true; scene.add(b); this.beacons.push(b); }
       w.addBox(V(x - 1, 0, z - 1), V(x + 1, h, z + 1), { walkable: false });
     }
     const rad = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 3), M.white); rad.position.set(120, 12.5, -80); rad.castShadow = true; scene.add(rad);
     props.box(V(8, 6, 8), V(120, 3, -80), M.conc, { surface: 'concrete' });
-    for (const [x, z, r] of [[96, -100, 3.2], [104, -112, 2.4]]) { const dish = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 8, 0, Math.PI * 2, 0, 1.0), new THREE.MeshStandardMaterial({ color: 0xd0d4d0, roughness: 0.5, side: THREE.DoubleSide })); dish.position.set(x, r + 2.2, z); dish.rotation.set(-0.9, 0.6, 0); scene.add(dish); props.box(V(0.8, 2.6, 0.8), V(x, 1.3, z), M.paint, { surface: 'metal' }); }
+    for (const [x, z, r] of [[96, -100, 3.2], [104, -112, 2.4]]) {
+      props.box(V(0.8, 2.6, 0.8), V(x, 1.3, z), M.paint, { surface: 'metal' });
+      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.6), M.paint); mount.position.set(x, 2.84, z); scene.add(mount);
+      const dg = new THREE.Group(); dg.position.set(x, 3.05, z); dg.rotation.set(-0.6, 0.6, 0, 'YXZ'); scene.add(dg);
+      const dish = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 8, 0, Math.PI * 2, Math.PI - 1.0, 1.0).translate(0, r, 0), new THREE.MeshStandardMaterial({ color: 0xd0d4d0, roughness: 0.5, side: THREE.DoubleSide })); dg.add(dish);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.3, 12), M.paint); hub.position.y = -0.1; dg.add(hub);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, r * 0.85, 6), M.paint); boom.position.y = r * 0.425; dg.add(boom);
+      const feed = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.3, 10), M.paint); feed.position.y = r * 0.85 + 0.1; dg.add(feed);
+    }
   }
   flood(x, z) {
     const scene = this.game.renderer.scene, M = this.M; const h = 9;
@@ -485,10 +496,11 @@ export class CorrinHead {
       sideG.push(new THREE.BoxGeometry(1.14, 0.1, len + 0.04).translate(x, 2.25, (z0 + z1) / 2));
       w.addBox(V(x - 0.55, 0, z0), V(x + 0.55, 2.2, z1), { walkable: false, surface: 'metal' });
       trayG.push(new THREE.BoxGeometry(0.5, 0.1, len).translate(x, 3.1, (z0 + z1) / 2));
-      for (let z = z0 + 1; z < z1; z += 3) trayG.push(new THREE.BoxGeometry(0.04, 0.8, 0.04).translate(x, 3.5, z));
+      for (let z = z0 + 1; z < z1; z += 3) trayG.push(new THREE.BoxGeometry(0.04, CH.hall.h - 3.1, 0.04).translate(x, (CH.hall.h + 3.1) / 2, z));
     }
     // light strips over the aisles
-    for (let x = 25; x < 79; x += 6) { stripG.push(new THREE.BoxGeometry(0.18, 0.06, 36).translate(x, 4.6, -40)); }
+    const hangG = []; for (let x = 25; x < 79; x += 6) { stripG.push(new THREE.BoxGeometry(0.18, 0.06, 36).translate(x, 4.6, -40)); for (let z = -56; z <= -24; z += 8) hangG.push(new THREE.CylinderGeometry(0.012, 0.012, CH.hall.h - 4.62, 4).translate(x, (CH.hall.h + 4.62) / 2, z)); }
+    scene.add(new THREE.Mesh(mergeGeometries(hangG.map((q) => q.toNonIndexed())), M.steel));
     const rackMesh = new THREE.Mesh(mergeGeometries(rackG.map((q) => q.toNonIndexed())), M.rack); rackMesh.castShadow = true; scene.add(rackMesh); R.push(rackMesh);
     scene.add(new THREE.Mesh(mergeGeometries(sideG.map((q) => q.toNonIndexed())), M.rackSide));
     scene.add(new THREE.Mesh(mergeGeometries(trayG.map((q) => q.toNonIndexed())), M.yellow));
@@ -502,8 +514,8 @@ export class CorrinHead {
     // rack H-17: a black cabinet with a Kestrel lease tag, the drive sled half out once opened
     const rk = CH.rack;
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.16), new THREE.MeshBasicMaterial({ map: signTexture('H-17', 'KESTREL RISK ADVISORY · LEASED', '#e06a1a', '#141414'), toneMapped: false })); tag.position.set(rk.x + 0.02, 2.0, rk.z); tag.rotation.y = Math.PI / 2; scene.add(tag);
-    const rowTag = (x, z, txt) => { const t2 = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshBasicMaterial({ map: signTexture(txt, '', '#1a2a3a', '#ffffff'), toneMapped: false })); t2.position.set(x, 2.6, z); scene.add(t2); };
-    CH.rows.forEach((x, i) => { rowTag(x, -22.9, `ROW ${String.fromCharCode(65 + i)}`); rowTag(x, -40.1, `ROW ${String.fromCharCode(65 + i)}`); });
+    const rowTag = (x, z, txt) => { const t2 = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshBasicMaterial({ map: signTexture(txt, '', '#1a2a3a', '#ffffff'), toneMapped: false })); t2.position.set(x, 2.45, z); scene.add(t2); };   // label plate standing on the front edge of the rack top
+    CH.rows.forEach((x, i) => { rowTag(x, -22.975, `ROW ${String.fromCharCode(65 + i)}`); rowTag(x, -39.975, `ROW ${String.fromCharCode(65 + i)}`); });
     this.sled = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.5), new THREE.MeshStandardMaterial({ color: 0x2a2c30, metalness: 0.6, roughness: 0.4 })); this.sled.position.set(rk.x + 0.05, 1.3, rk.z); this.sled.userData.dynamic = true; scene.add(this.sled);
     this.sledLed = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.3), M.green.clone()); this.sledLed.position.set(rk.x + 0.32, 1.3, rk.z); this.sledLed.userData.dynamic = true; this.sledLed.visible = false; scene.add(this.sledLed);
     // the operations room (NOC): a glass wall, desks, a video wall of camera feeds; two night technicians work here
@@ -516,7 +528,7 @@ export class CorrinHead {
     const nceil = new THREE.Mesh(new THREE.BoxGeometry(N.x1 - N.x0, 0.2, N.z1 - N.z0), M.white); nceil.position.set((N.x0 + N.x1) / 2, 3.1, (N.z0 + N.z1) / 2); scene.add(nceil);
     this.nocDoorLeaf = new THREE.Mesh(new THREE.BoxGeometry(2, 2.6, 0.06), M.glass); this.nocDoorLeaf.position.set(CH.nocDoor.x + 1.9, 1.3, N.z0 - 0.08);   // open until the lockdown this.nocDoorLeaf.userData.dynamic = true; scene.add(this.nocDoorLeaf);
     this.nocDoorC = null;   // locked in the lockdown
-    for (let i = 0; i < 3; i++) { const dx = 25 + i * 6; props.box(V(4.4, 0.75, 1.2), V(dx, 0.38, -14), M.desk, { surface: 'wood' }); for (const k of [-1.2, 0, 1.2]) { const mon = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), M.screen[(i + k + 3) % 3 | 0]); mon.position.set(dx + k, 1.15, -14.5); mon.rotation.y = Math.PI; scene.add(mon); } }
+    for (let i = 0; i < 3; i++) { const dx = 25 + i * 6; props.box(V(4.4, 0.75, 1.2), V(dx, 0.38, -14), M.desk, { surface: 'wood' }); for (const k of [-1.2, 0, 1.2]) { const mon = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), M.screen[(i + k + 3) % 3 | 0]); mon.position.set(dx + k, 1.15, -14.5); mon.rotation.y = Math.PI; scene.add(mon); const mb = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.54, 0.04), M.black); mb.position.set(dx + k, 1.15, -14.478); scene.add(mb); const mn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.04), M.black); mn.position.set(dx + k, 0.85, -14.44); scene.add(mn); const mf = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 0.2), M.black); mf.position.set(dx + k, 0.765, -14.44); scene.add(mf); } }
     const vw = new THREE.Mesh(new THREE.PlaneGeometry(16, 2.6), M.screen[0]); vw.position.set(33, 1.9, N.z1 - 0.15); vw.rotation.y = Math.PI; scene.add(vw);
     this.anchors.push({ pos: V(33, 2.6, -14), color: 0xbad8ff, power: 14, dist: 12, area: 'ext', hall: true });
     this.nocPanel = V(CH.nocDoor.x + 1.6, 1.3, N.z0 - 0.3);
@@ -529,24 +541,26 @@ export class CorrinHead {
     // plant room: chillers, pipework, the hatch from the tunnel shaft
     const P = CH.plant; wall(P.x0, P.z0, P.x0, -50, H.h, M.wall); wall(P.x0, -48, P.x0, P.z1, H.h, M.wall); wall(P.x0, P.z1, P.x1, P.z1, H.h, M.wall);
     for (const z of [-60, -52]) { props.box(V(4, 2.6, 3), V(88, 1.3, z + 1.5), M.pipeG, { surface: 'metal' }); }
-    for (let y = 3.5; y < 6; y += 1.2) { const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 21, 12).rotateX(Math.PI / 2), M.pipe); pp.position.set(81.5, y, -51); scene.add(pp); }
+    for (let y = 3.5; y < 6; y += 1.2) { const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 21, 12).rotateX(Math.PI / 2), M.pipe); pp.position.set(81.5, y, -51); scene.add(pp); for (const bz of [-60, -54, -45, -41.5]) { const br = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.1), M.steel); br.position.set(81.0, y - 0.34, bz); scene.add(br); } }
     // electrical panels on the north wall, a pump skid, valve manifold, floor markings
     for (let x = 81.5; x < 91; x += 1.6) { const cab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 0.6), M.paint); cab.position.set(x, 1.1, -40.6); scene.add(cab); const lt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), (x * 10) % 3 < 1.5 ? M.green : M.lamp); lt.position.set(x - 0.4, 1.9, -40.92); scene.add(lt); }
     w.addBox(V(80.6, 0, -41), V(91.6, 2.2, -40.2), { walkable: false, surface: 'metal' });
     props.box(V(2.4, 1.4, 1.6), V(83, 0.7, -46), M.pipe, { surface: 'metal' });
-    for (let x = 82; x < 91; x += 1.4) { const v = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.2, 10), M.pipe); v.position.set(x, 1.6, -61.4); scene.add(v); const hw = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 6, 14), new THREE.MeshStandardMaterial({ color: 0x8a1a14 })); hw.position.set(x, 1.4, -61.1); scene.add(hw); }
+    for (let x = 82; x < 91; x += 1.4) { const v = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.2, 10), M.pipe); v.position.set(x, 1.6, -61.4); scene.add(v); const hw = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 6, 14), new THREE.MeshStandardMaterial({ color: 0x8a1a14 })); hw.position.set(x, 1.4, -61.1); scene.add(hw); const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 6).rotateX(Math.PI / 2), M.steel); stem.position.set(x, 1.4, -61.17); scene.add(stem); }
     for (const [x, z, sx, sz] of [[86, -50.5, 9, 0.12], [81, -45, 0.12, 9]]) { const ln = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), M.yellow); ln.position.set(x, 0.07, z); scene.add(ln); }
     const hatch = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 1.4), M.yellow); hatch.position.set(CH.hatch.x, 0.08, CH.hatch.z); scene.add(hatch);
     this.anchors.push({ pos: V(86, 3.5, -54), color: 0xffd0a0, power: 12, dist: 12, area: 'ext', hall: true });
     // alarm beacons (spinning red) high on the walls
     this.alarmLamps = [];
-    for (const [x, z] of [[21, -30], [50, -61.5], [79, -30], [50, -8.6], [86, -40.6]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 10), M.redLamp.clone()); b.position.set(x, 6, z); b.userData.dynamic = true; b.visible = false; scene.add(b); this.alarmLamps.push(b); this.anchors.push({ pos: V(x, 5.5, z), color: 0xff2010, power: 0, dist: 20, area: 'ext', alarm: true }); }
+    for (const [x, z] of [[21, -30], [50, -61.5], [79, -30], [50, -8.6], [86, -40.6]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 10), M.redLamp.clone()); b.position.set(x, 6, z); b.userData.dynamic = true; b.visible = false; scene.add(b); this.alarmLamps.push(b); const ar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, CH.hall.h - 6.15, 4), M.steel); ar.position.set(x, (CH.hall.h + 6.15) / 2, z); scene.add(ar); this.anchors.push({ pos: V(x, 5.5, z), color: 0xff2010, power: 0, dist: 20, area: 'ext', alarm: true }); }
     // ceiling cameras (the mission may make them watchers)
     this.cams = [];
     for (const [x, z, yaw] of [[25, -24, 2.36], [77, -24, -2.36], [25, -58, 0.785], [77, -58, -0.785], [49, -39.6, Math.PI / 2]]) {
       const cam = new THREE.Group(); cam.position.set(x, 5.2, z); cam.userData.dynamic = true; scene.add(cam);
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.42), M.white); body.position.z = 0.2; cam.add(body);
       const led = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), M.redLamp); led.position.set(0, 0.1, 0.4); cam.add(led);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, CH.hall.h - 5.2, 6), M.steel); rod.position.set(x, (CH.hall.h + 5.2) / 2, z); scene.add(rod);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.16), M.steel); arm.position.set(0, 0.06, 0.04); cam.add(arm);
       this.cams.push({ obj: cam, base: yaw, x, z, led });
     }
   }
@@ -570,7 +584,7 @@ export class CorrinHead {
     this.sock.position.set(-40, 6, 26); this.sock.userData.dynamic = true; scene.add(this.sock);
     // generator yard east of the hall: containers, a fuel tank, transformers behind a fence
     for (const [x, z] of [[104, -52], [104, -36], [118, -52], [118, -36]]) props.box(V(12, 3, 3), V(x, 1.5, z), M.paint, { surface: 'metal' });
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 10, 18).rotateZ(Math.PI / 2), M.white); tank.position.set(112, 2.6, -18); scene.add(tank); w.addBox(V(107, 0, -20.4), V(117, 5, -15.6), { walkable: false });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 10, 18).rotateZ(Math.PI / 2), M.white); tank.position.set(112, 2.6, -18); scene.add(tank); for (const sx of [109, 115]) { const sd = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.0, 3.4), M.conc); sd.position.set(sx, 0.5, -18); scene.add(sd); } w.addBox(V(107, 0, -20.4), V(117, 5, -15.6), { walkable: false });
     props.fence(96, -64, 132, -64, { height: 2.4 }); props.fence(132, -64, 132, -10, { height: 2.4 });
     // parking, vehicles, a container stack and barriers: cover for the yard fight
     for (const [x, z, t, c, r] of [[-46, -92, 'suv', 0x2a2c30, 0], [-40, -92, 'sedan', 0x6a6e72, 0], [-34, -92, 'van', 0xd8d8d4, 0], [-22, -92, 'suv', 0x141414, 0], [2, -40, 'van', 0xe8e8e4, Math.PI / 2], [-4, 8, 'suv', 0x1a1c1e, 0.3]]) {
@@ -604,7 +618,7 @@ export class CorrinHead {
     // a smokers' shelter by the security building, signs
     for (const [x, z] of [[-6, -26], [-2, -26], [-6, -22], [-2, -22]]) { const pst = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 0.08), M.steel); pst.position.set(x, 1.2, z); scene.add(pst); }
     props.box(V(4.6, 0.1, 4.6), V(-4, 2.45, -24), new THREE.MeshStandardMaterial({ color: 0x5a6a70, transparent: true, opacity: 0.7, roughness: 0.3 }), { collide: false });
-    props.box(V(3, 0.45, 0.5), V(-4, 0.4, -25.4), pbr('wood', { color: 0x6a5a48, key: 'ch_bench' }), { surface: 'wood' });
+    props.box(V(3, 0.45, 0.5), V(-4, 0.25, -25.4), pbr('wood', { color: 0x6a5a48, key: 'ch_bench' }), { surface: 'wood' });
     for (const [x, z, t, sub, bg, ry] of [[-38, 27, 'HELIPAD', 'KEEP CLEAR · ROTORS TURNING', '#c8a020', Math.PI], [-40, -60, 'ASSEMBLY POINT', 'FIRE / EVACUATION', '#1a7a3a', 0], [18, -44, 'DATA HALL B', 'AUTHORISED STAFF ONLY', '#203040', -Math.PI / 2]]) {
       const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), M.steel); sp.position.set(x, 1.1, z); scene.add(sp);
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: signTexture(t, sub, bg, '#ffffff'), toneMapped: false, side: THREE.DoubleSide })); sg.position.set(x, 2.2, z); sg.rotation.y = ry; scene.add(sg);
@@ -656,7 +670,7 @@ export class CorrinHead {
     const F = CH.fanRoom; seg(F.x0, F.x1, F.z0 - 0.5, F.z0, 8); seg(F.x0, F.x1, F.z1, F.z1 + 0.5, 8); seg(F.x0 - 0.5, F.x0, F.z0, T.z0, 8); seg(F.x0 - 0.5, F.x0, T.z1, F.z1, 8); seg(F.x1, F.x1 + 0.5, F.z0, T.z0, 8); seg(F.x1, F.x1 + 0.5, T.z1, F.z1, 8);
     for (const ax of CH.alcoves) { seg(ax - 2, ax + 2, -5.5, -5); seg(ax - 2.5, ax - 2, -5, T.z0); seg(ax + 2, ax + 2.5, -5, T.z0); }
     // ceiling slabs (visual), the baffle that drops the roof into the water
-    for (const [a, b, y] of [[R.x0 - 0.5, CH.fanRoom.x0, 4.6], [CH.fanRoom.x0, CH.fanRoom.x1, 8.2], [CH.fanRoom.x1, T.x1 + 0.5, 4.6]]) { const ceil = new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.4, 15), M.tunnel); ceil.position.set((a + b) / 2, y + 0.2, 0); scene.add(ceil); }
+    for (const [a, b, y] of [[R.x0 - 0.5, CH.fanRoom.x0, 4.4], [CH.fanRoom.x0, CH.fanRoom.x1, 8.0], [CH.fanRoom.x1, T.x1 + 0.5, 4.4]]) { const ceil = new THREE.Mesh(new THREE.BoxGeometry(b - a, 0.4, 15), M.tunnel); ceil.position.set((a + b) / 2, y + 0.2, 0); scene.add(ceil); }
     const Bf = CH.baffle; const bf = new THREE.Mesh(boxM(Bf.x1 - Bf.x0, 4.4 - Bf.y, T.z1 - T.z0, 3, 3), M.tunnel); bf.position.set((Bf.x0 + Bf.x1) / 2, (4.4 + Bf.y) / 2, 0); scene.add(bf);
     w.addBox(V(Bf.x0, Bf.y, T.z0), V(Bf.x1, 4.4, T.z1), { walkable: false, surface: 'concrete' });
     // pumps (three motors on volutes), the intake grilles, the control panel
@@ -669,7 +683,7 @@ export class CorrinHead {
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 0.25, 16), M.steel); cap.position.set(R.x0 + 4, 3.78, z); scene.add(cap);
       const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 6, 14).rotateZ(Math.PI / 2), M.pipe); pp.position.set(R.x0 + 8, 1.1, z); scene.add(pp);
       for (const dx of [5.6, 9.6]) { const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.1, 14).rotateZ(Math.PI / 2), M.steel); fl.position.set(R.x0 + dx, 1.1, z); scene.add(fl); }
-      const valve = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 16), M.redLamp.clone()); valve.material = new THREE.MeshStandardMaterial({ color: 0x8a1a14, roughness: 0.5 }); valve.position.set(R.x0 + 7, 1.9, z); valve.rotation.x = Math.PI / 2; scene.add(valve);
+      const valve = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 16), M.redLamp.clone()); valve.material = new THREE.MeshStandardMaterial({ color: 0x8a1a14, roughness: 0.5 }); valve.position.set(R.x0 + 7, 1.9, z); valve.rotation.x = Math.PI / 2; scene.add(valve); const vst = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), M.steel); vst.position.set(R.x0 + 7, 1.7, z); scene.add(vst);
       w.addBox(V(R.x0 + 2.6, 0, z - 1.2), V(R.x0 + 5.4, 3.9, z + 1.2), { walkable: false, surface: 'metal' });
     }
     const gr = new THREE.Mesh(new THREE.PlaneGeometry(10, 3), M.grate); gr.position.set(R.x0 + 0.02, 1.8, 0); gr.rotation.y = Math.PI / 2; scene.add(gr);
@@ -680,8 +694,8 @@ export class CorrinHead {
     for (const y of [0.9, 2.6]) { const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, T.x1 - T.x0, 16).rotateZ(Math.PI / 2), M.pipe); pp.position.set((T.x0 + T.x1) / 2, y + (y < 1 ? 0 : 0), 1.6); pp.castShadow = true; scene.add(pp); }
     for (let x = T.x0; x < T.x1; x += 4) { if (x > D.x0 && x < D.x1) continue; w.addBox(V(x, 0, 0.85), V(x + 4, 3.4, T.z1), { walkable: false, surface: 'metal' }); }
     for (let x = D.x0; x < D.x1; x += 4) w.addBox(V(x, -3.2, 0.85), V(x + 4, 3.4, T.z1), { walkable: false, surface: 'metal' });
-    for (let x = T.x0 + 6; x < T.x1; x += 14) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.16), M.redLamp); l.position.set(x, 3.6, -2.4); scene.add(l); this.anchors.push({ pos: V(x, 3.3, -1.8), color: 0xff4a2a, power: 9, dist: 10, area: 'tunnel', flicker: x % 3 === 0 }); }
-    this.anchors.push({ pos: V(409, 3.4, 0), color: 0xffe0b0, power: 7, dist: 14, area: 'tunnel' }); for (const [x, z] of [[409, 0]]) { const fx = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.3), M.strip); fx.position.set(x, 4.35, z); scene.add(fx); }
+    for (let x = T.x0 + 6; x < T.x1; x += 14) { const inFan = x > CH.fanRoom.x0 && x < CH.fanRoom.x1, lz = inFan ? CH.fanRoom.z0 + 0.08 : T.z0 + 0.08; const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.16), M.redLamp); l.position.set(x, 3.6, lz); scene.add(l); this.anchors.push({ pos: V(x, 3.3, lz + 0.6), color: 0xff4a2a, power: 9, dist: 10, area: 'tunnel', flicker: x % 3 === 0 }); }
+    this.anchors.push({ pos: V(409, 3.4, 0), color: 0xffe0b0, power: 7, dist: 14, area: 'tunnel' }); for (const [x, z] of [[409, 0]]) { const fx = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.3), M.strip); fx.position.set(x, 4.36, z); scene.add(fx); }
     // the sump water: a flat sheet whose height the mission sets (pumps running / stopped); a flowing channel
     const wm = new THREE.MeshStandardMaterial({ color: 0x0c1c1c, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.85, normalMap: this.seaNormal, normalScale: new THREE.Vector2(0.4, 0.4) });
     wm.userData.noBatch = true;

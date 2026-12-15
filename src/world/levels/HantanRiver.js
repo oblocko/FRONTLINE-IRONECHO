@@ -171,7 +171,7 @@ export class HantanRiver {
       const deck = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2, 0.7, len), conc); deck.position.set(0, B.deck - 0.35, cz); deck.castShadow = deck.receiveShadow = true; parent.add(deck);
       const girder = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2 - 1.2, 1.1, len), dark); girder.position.set(0, B.deck - 1.25, cz); girder.castShadow = true; parent.add(girder);
       for (const s of [-1, 1]) {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, len), dark); curb.position.set(s * (B.half - 0.25), B.deck + 0.17, cz); parent.add(curb);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, len), dark); curb.position.set(s * (B.half - 0.25), B.deck + 0.175, cz); parent.add(curb);
         for (let z = z0 + 1; z < z1; z += 2) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 0.08), rail); post.position.set(s * (B.half - 0.2), B.deck + 0.72, z); parent.add(post); }
         for (const y of [0.75, 1.1]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, len), rail); bar.position.set(s * (B.half - 0.2), B.deck + y, cz); parent.add(bar); }
       }

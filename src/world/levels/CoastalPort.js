@@ -118,7 +118,7 @@ export class CoastalPort {
     const cliffMat = pbr('rock', { color: 0x7a746a, key: 'cliff' });
     for (let z = B.minZ - 40; z < B.maxZ + 40; z += 8) {
       const top = heightAt(PORT.coastX + 0.5, z + 4); const h = top + 9;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, h, 8.05), z < -50 ? cliffMat : wallMat); m.position.set(PORT.coastX - 0.6, top - h / 2, z + 4); m.receiveShadow = true; scene.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, h, 8), z < -50 ? cliffMat : wallMat); m.position.set(PORT.coastX - 0.6, top - h / 2, z + 4); m.receiveShadow = true; scene.add(m);
     }
     // bollards and fenders along the quay
     const bm = new THREE.MeshStandardMaterial({ color: 0x2a2c2c, roughness: 0.6, metalness: 0.4 });
@@ -145,7 +145,7 @@ export class CoastalPort {
 
   roads() {
     const hf = this.hf, scene = this.game.renderer.scene;
-    const ribbon = (pts, w, mat) => {
+    const ribbon = (pts, w, mat, lift = 0.04) => {   // lift: where ribbons overlap at a junction, the higher one is drawn
       const pos = [], uv = [], idx = []; let dist = 0; const P = [];
       for (let s = 0; s < pts.length - 1; s++) { const [ax, az] = pts[s], [bx, bz] = pts[s + 1]; const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5)); for (let i = 0; i < n; i++) { const t = i / n; P.push([ax + (bx - ax) * t, az + (bz - az) * t]); } }
       P.push(pts.at(-1));
@@ -153,7 +153,7 @@ export class CoastalPort {
         const [x, z] = P[i]; const [px, pz] = P[Math.max(0, i - 1)], [qx, qz] = P[Math.min(P.length - 1, i + 1)];
         let dx = qx - px, dz = qz - pz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
         if (i > 0) dist += Math.hypot(x - P[i - 1][0], z - P[i - 1][1]);
-        for (const s of [-1, 1]) { const vx = x - dz * w / 2 * s, vz = z + dx * w / 2 * s; pos.push(vx, hf(vx, vz) + 0.04, vz); uv.push((s + 1) / 2 * w / 4, dist / 4); }
+        for (const s of [-1, 1]) { const vx = x - dz * w / 2 * s, vz = z + dx * w / 2 * s; pos.push(vx, hf(vx, vz) + lift, vz); uv.push((s + 1) / 2 * w / 4, dist / 4); }
         if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
@@ -164,10 +164,10 @@ export class CoastalPort {
       }
     };
     const asphalt = pbr('asphalt', { color: 0x6a6a6a, key: 'portroad' }); asphalt.userData.marked = true;
-    ribbon([[30, -160], [34, -130], [36, -112], [36, -80], [34, -48], [30, -20], [24, 20], [22, 60], [28, 96]], 8, asphalt);
+    ribbon([[30, -160], [34, -130], [36, -112], [36, -80], [34, -48], [30, -20], [24, 20], [22, 60], [28, 96]], 8, asphalt, 0.05);
     ribbon([[-50, -40], [-50, 130]], 9, asphalt);                // quay road under the crane
-    ribbon([[-50, -40], [34, -42]], 7, asphalt);
-    ribbon([[-46, -108], [36, -112]], 5, pbr('dirt', { color: 0x9a8e80, key: 'bluffroad' }));
+    ribbon([[-50, -40], [34, -42]], 7, asphalt, 0.033);
+    ribbon([[-46, -108], [36, -112]], 5, pbr('dirt', { color: 0x9a8e80, key: 'bluffroad' }), 0.03);
   }
 
   bluff() {
@@ -179,7 +179,11 @@ export class CoastalPort {
       // circular gun pit with a parapet ring
       for (let k = 0; k < 10; k++) {
         const a = k / 10 * Math.PI * 2; if (Math.cos(a) > 0.85) continue;   // open to the rear (east)
-        const seg = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.8), conc); seg.position.set(b.x + Math.cos(a) * 5, y + 0.65, b.z + Math.sin(a) * 5); seg.rotation.y = -a + Math.PI / 2; seg.castShadow = seg.receiveShadow = true; scene.add(seg);
+        // each parapet block reaches down to the lowest ground under it (the bluff slopes), top stays level
+        const sx = b.x + Math.cos(a) * 5, sz = b.z + Math.sin(a) * 5; let low = hf(sx, sz);
+        for (const t of [-1.3, 1.3]) for (const n of [-0.4, 0.4]) low = Math.min(low, hf(sx - Math.sin(a) * t + Math.cos(a) * n, sz + Math.cos(a) * t + Math.sin(a) * n));
+        const top = y + 1.3, bot = Math.min(y, low) - 0.05;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(2.6, top - bot, 0.8), conc); seg.position.set(sx, (top + bot) / 2, sz); seg.rotation.y = -a + Math.PI / 2; seg.castShadow = seg.receiveShadow = true; scene.add(seg);
         g.world.addBoxCentered(seg.position.clone(), V(1.8, 1.3, 1.8), { surface: 'concrete', cover: true });
       }
       const grp = new THREE.Group(); grp.position.set(b.x, y, b.z); grp.userData.dynamic = true; scene.add(grp);
@@ -268,7 +272,7 @@ export class CoastalPort {
     const LX = 6, LZ = 8, PORTAL = 19, BOOM = 30.6;
     // legs: tapered box sections, striped feet, bogies with wheels on the quay rails
     for (const lx of [-LX, LX]) for (const lz of [-LZ, LZ]) {
-      box(1.3, PORTAL - 2.6, 1.3, lx, 2.6 + (PORTAL - 2.6) / 2, lz, red);
+      box(1.3, PORTAL - 2.62, 1.3, lx, 2.6 + (PORTAL - 2.62) / 2, lz, red);   // top tucked 2 cm under the portal beams
       box(1.4, 1.6, 1.4, lx, 1.8, lz, stripes);
       box(1.6, 0.8, 5.2, lx, 0.65, lz, dark);
       for (const wz of [-1.8, -0.6, 0.6, 1.8]) put(new THREE.CylinderGeometry(0.32, 0.32, 0.3, 12).rotateZ(Math.PI / 2).translate(lx, 0.32, lz + wz), steel);
@@ -277,13 +281,14 @@ export class CoastalPort {
     // quay rails the crane runs on
     for (const lx of [-LX, LX]) box(0.16, 0.12, 120, lx, 0.06, 0, steel);
     // portal: sill beams along z (between the legs of a side) and the portal beams across x at the top
-    for (const lx of [-LX, LX]) { box(1.0, 1.4, LZ * 2 + 1.3, lx, PORTAL - 0.7, 0, red); box(0.7, 0.8, LZ * 2, lx, 9, 0, red); }
-    for (const lz of [-LZ, LZ]) box(LX * 2 + 1.3, 1.6, 1.2, 0, PORTAL - 0.8, lz, red);
+    for (const lx of [-LX, LX]) { box(1.0, 1.4, LZ * 2 + 1.32, lx, PORTAL - 0.7, 0, red);   // ends 1 cm proud of the legs (no coplanar faces)
+      box(0.7, 0.8, LZ * 2, lx, 9, 0, red); }
+    for (const lz of [-LZ, LZ]) box(LX * 2 + 1.32, 1.62, 1.2, 0, PORTAL - 0.79, lz, red);
     // X-bracing in the side frames (between the legs along z) below the portal
     for (const lx of [-LX, LX]) for (const [y0, y1] of [[2.6, 9], [9, PORTAL - 1.4]]) { beam(Vv(lx, y0, -LZ), Vv(lx, y1, LZ), 0.35, red); beam(Vv(lx, y0, LZ), Vv(lx, y1, -LZ), 0.35, red); }
     // upper frame from the portal up to the boom
     for (const lz of [-LZ, LZ]) for (const lx of [-LX, LX]) box(0.9, BOOM - PORTAL - 1.1, 0.9, lx, PORTAL + (BOOM - PORTAL - 1.1) / 2, lz * 0.22, white);
-    for (const lz of [-1, 1]) box(LX * 2 + 0.9, 0.8, 0.8, 0, BOOM - 1.6, lz * LZ * 0.22, white);
+    for (const lz of [-1, 1]) box(LX * 2 + 0.92, 0.8, 0.8, 0, BOOM - 1.6, lz * LZ * 0.22, white);
     // boom: two box girders (trolley runs between them), out over the water to x −42, back-reach to x 18
     const B0 = -42, B1 = 18, bz = 1.7;
     for (const s of [-1, 1]) { box(B1 - B0, 2.2, 0.9, (B0 + B1) / 2, BOOM, s * bz, white); box(B1 - B0, 0.14, 0.2, (B0 + B1) / 2, BOOM + 1.17, s * (bz - 0.3), steel); }
@@ -302,7 +307,17 @@ export class CoastalPort {
     box(0.06, 2.0, 0.9, 16.99, BOOM + 2.2, 1.2, dark);
     box(5, 3, 4.6, 13, BOOM - 2.6, 0, red);
     // stairs: zig-zag flights up one leg, landings
-    for (let f = 0; f < 6; f++) { const y0 = 1.2 + f * 3, dir = f % 2 ? -1 : 1; for (let k = 0; k < 14; k++) box(0.9, 0.06, 0.25, LX + 1.2, y0 + k * 0.215, -LZ + 1 + (dir > 0 ? k * 0.25 : 3.5 - k * 0.25), steel); box(1.0, 0.08, 1.2, LX + 1.2, y0 + 3, dir > 0 ? -LZ + 4.8 : -LZ + 0.5, dark); }
+    // treads hang between two stringers per flight; the first flight starts on the quay; landings butt against the leg
+    for (let f = 0; f < 6; f++) {
+      const y0 = 1.2 + f * 3, dir = f % 2 ? -1 : 1, zAt = (k) => -LZ + 1 + (dir > 0 ? k * 0.25 : 3.5 - k * 0.25);
+      const k0 = f === 0 ? -5 : 0;
+      for (let k = k0; k < 14; k++) box(0.9, 0.06, 0.25, LX + 1.2, y0 + k * 0.215, zAt(k), steel);
+      const landZ = dir > 0 ? -LZ + 4.8 : -LZ + 0.5;
+      box(1.12, 0.08, 1.2, LX + 1.14, y0 + 3, landZ, dark);
+      // stringer line runs through the tread ends, from half a step below the first tread to the landing level
+      const zs = zAt(k0 - 0.5), ys = y0 + 0.215 * (k0 - 0.5) - 0.04, ze = zAt(14), ye = y0 + 3.01 - 0.04;
+      for (const sx of [-0.48, 0.48]) beam(Vv(LX + 1.2 + sx, ys, zs), Vv(LX + 1.2 + sx, ye, ze), 0.08, steel);
+    }
     // floodlights under the boom and the portal
     const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: 0xfff0d0, emissiveIntensity: 2.2 });
     for (const x of [-38, -26, -14, -2, 10]) for (const sgn of [-1, 1]) box(0.5, 0.25, 0.5, x, BOOM - 1.25, sgn * (bz + 0.2), lampMat);
@@ -326,7 +341,8 @@ export class CoastalPort {
   plaza() {
     const p = this.game.props, scene = this.game.renderer.scene, P = PORT.plaza;
     const h = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({ map: this.hTex(), transparent: true }));
-    h.rotation.x = -Math.PI / 2; h.position.set(P.x, PORT.quay + 0.05, P.z); scene.add(h);
+    h.material.polygonOffset = true; h.material.polygonOffsetFactor = -8; h.material.depthWrite = false;
+    h.rotation.x = -Math.PI / 2; h.position.set(P.x, PORT.quay + 0.065, P.z); scene.add(h);   // painted over the road end
     for (const [x, z, r] of [[16, 84, 1], [16, 108, 1], [42, 84, 1], [42, 108, 1]]) p.jerseyBarrier(x, z, r);
     for (const [x, z] of [[10, 96], [46, 96], [28, 118]]) p.sandbagWall(x, z, 4, 3, x === 28 ? 0 : 1);
     p.crate(12, 88); p.ammoBox(12.6, 89.2);

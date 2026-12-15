@@ -64,7 +64,10 @@ export function warehouse(game, spec) {
       if (a1 - a0 < 0.05 || yB - yA < 0.05) return;
       const lo = Math.max(yA, plinth), hi = yB;
       const tr = (geo) => { geo.translate((a0 + a1) / 2, 0, 0); geo.rotateY(sd.rot); const [px, pz] = sd.at(0); geo.translate(px, 0, pz); return geo; };
-      if (yA < plinth) put(tr(new THREE.BoxGeometry(a1 - a0, Math.min(plinth, yB) - yA, 0.3).translate(0, (yA + Math.min(plinth, yB)) / 2, -0.15)), M.conc);
+      if (yA < plinth) {   // the n/s plinths stop at the e/w plinths (no doubled corner block with coplanar faces)
+        const c0 = k === 's' || k === 'n' ? Math.max(a0, -sd.len / 2 + 0.3) : a0, c1 = k === 's' || k === 'n' ? Math.min(a1, sd.len / 2 - 0.3) : a1;
+        if (c1 - c0 > 0.02) put(tr(new THREE.BoxGeometry(c1 - c0, Math.min(plinth, yB) - yA, 0.3).translate((c0 + c1) / 2 - (a0 + a1) / 2, (yA + Math.min(plinth, yB)) / 2, -0.15)), M.conc);
+      }
       if (hi > lo) { const g = corrugated(a1 - a0, hi - lo, 0.25, 0.035); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (a1 - a0) / 6, uv.getY(i) * (hi - lo) / 6); put(tr(g.translate(0, (lo + hi) / 2, -0.06)), M.clad); }
     };
     let cur = -sd.len / 2;
@@ -83,13 +86,13 @@ export function warehouse(game, spec) {
       if (o.kind === 'person') {
         put(local(new THREE.BoxGeometry(o.width, o.height, 0.06).translate(0, o.height / 2, -0.08)), M.door);
         put(local(new THREE.BoxGeometry(o.width + 0.6, 0.12, 1.0).translate(0, o.height + 0.35, 0.45)), M.trim);   // canopy
-        put(local(new THREE.BoxGeometry(0.3, 0.18, 0.2).translate(0, o.height + 0.75, 0.12)), M.lamp);
+        put(local(new THREE.BoxGeometry(0.3, 0.18, 0.2).translate(0, o.height + 0.75, 0.075)), M.lamp);   // back against the cladding crest (z −0.025)
       } else {
         const open = o.open ?? 0.6, curtain = o.height * (1 - open);
         put(local(new THREE.BoxGeometry(o.width + 0.4, 0.7, 0.7).translate(0, o.height + 0.35, 0.3)), M.trim);       // drum box
         for (const s of [-1, 1]) { put(local(new THREE.BoxGeometry(0.16, o.height, 0.2).translate(s * (o.width / 2 + 0.08), o.height / 2, 0.1)), M.steel); put(local(new THREE.BoxGeometry(0.3, 1.0, 0.3).translate(s * (o.width / 2 + 0.35), 0.5, 0.25)), M.stripes); }   // guides, bollards
         if (curtain > 0.05) { const g = new THREE.PlaneGeometry(o.width, curtain); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * o.width / 3, uv.getY(i) * curtain / 3 + 1 - curtain / 3); put(local(g.translate(0, o.height - curtain / 2, 0.05)), M.shutter); put(local(new THREE.BoxGeometry(o.width, 0.08, 0.1).translate(0, o.height - curtain, 0.06)), M.steel); }
-        put(local(new THREE.BoxGeometry(0.4, 0.22, 0.25).translate(o.width / 2 + 0.6, o.height + 1.0, 0.15)), M.lamp);
+        put(local(new THREE.BoxGeometry(0.4, 0.22, 0.25).translate(o.width / 2 + 0.6, o.height + 1.0, 0.1)), M.lamp);
       }
     }
     // downpipes at the corners of the eave sides
@@ -120,7 +123,7 @@ export function warehouse(game, spec) {
   if (spec.sign) {
     const gk = ['s', 'n', 'e', 'w'].find(gableSide); const sd = sides[gk]; const [px, pz] = sd.at(0);
     const pl = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 2.25), new THREE.MeshStandardMaterial({ map: signTexture(spec.sign, spec.owner), transparent: true, roughness: 0.8 }));
-    pl.position.set(px + Math.sin(sd.rot) * 0.1, h - 1.6, pz + Math.cos(sd.rot) * 0.1); pl.rotation.y = sd.rot; grp.add(pl);
+    pl.position.set(px - Math.sin(sd.rot) * 0.015, h - 1.6, pz - Math.cos(sd.rot) * 0.015);pl.rotation.y = sd.rot; grp.add(pl);   // painted on the cladding: 1 cm off its crests
   }
   // collider: the whole shed (not entered)
   const sw = rotQ % 2 ? d : w, sdp = rotQ % 2 ? w : d;

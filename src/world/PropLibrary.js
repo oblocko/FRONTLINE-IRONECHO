@@ -26,9 +26,17 @@ export class PropLibrary {
   // rotQ: quarter turns (keeps the collider exact); yawJitter adds a small visual-only twist
   place(id, x, z, { rotQ = 0, y = null, scale = 1, collide = true, cover = null, surface = 'metal', yawJitter = 0, walkable = true } = {}) {
     const p = this.protos.get(id); if (!p) return null;
-    const w = this.game.world; const gy = y ?? w.heightFn(x, z);
+    const w = this.game.world;
     const o = p.scene.clone(true); o.scale.setScalar(scale);
     o.rotation.y = rotQ * Math.PI / 2 + (Math.random() - 0.5) * yawJitter;
+    // on the ground: rest on the lowest point under the footprint (no corner hangs over a slope) and sink 1 cm so
+    // faces at the model's base don't share the ground plane
+    let gy = y;
+    if (gy == null) {
+      const b = p.box, cs = Math.cos(o.rotation.y), sn = Math.sin(o.rotation.y); gy = w.heightFn(x, z);
+      for (const [lx, lz] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.min.x, b.max.z], [b.max.x, b.max.z]]) gy = Math.min(gy, w.heightFn(x + (lx * cs + lz * sn) * scale, z + (-lx * sn + lz * cs) * scale));
+      gy -= 0.01;
+    } else gy -= 0.005;   // on a floor or table: same reason
     o.position.set(x, gy - p.box.min.y * scale, z);
     this.game.renderer.scene.add(o);
     if (collide) {

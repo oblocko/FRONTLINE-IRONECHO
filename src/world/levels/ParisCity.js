@@ -295,7 +295,9 @@ export class ParisCity {
     w.addBoxCentered(V(cx, H / 2, cz), V(W, H, D), { surface: 'concrete', cover: true, walkable: false });
     // cornices
     const along = face[0] === 0;   // street side along X (block faces ±Z) or along Z
-    for (const [y, t] of [[GF, 0.35], [GF + FL * 5, 0.55]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(W + t * 2, 0.28, D + t * 2), M.stone); c.position.set(cx, y, cz); c.castShadow = true; scene.add(c); }
+    // neighbouring blocks' cornices overlap at the party wall: a few mm of height per block keeps their tops apart
+    const cy = ((this._blockN = (this._blockN || 0) + 1) % 10) * 0.003;
+    for (const [y, t] of [[GF, 0.35], [GF + FL * 5, 0.55]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(W + t * 2, 0.28, D + t * 2), M.stone); c.position.set(cx, y + cy, cz); c.castShadow = true; scene.add(c); }
     // balconies on floors 2 and 5 (street side): stone slab + wrought iron rail
     const len = along ? W : D;
     for (const f of [1, 4]) {
@@ -316,7 +318,7 @@ export class ParisCity {
       const o = -len / 2 + (i + 0.5) * len / nD;
       const dx = along ? cx + o : cx + face[0] * (W / 2 - 0.55), dz = along ? cz + face[1] * (D / 2 - 0.55) : cz + o;
       const d = new THREE.Mesh(new THREE.BoxGeometry(along ? 1.2 : 1.1, 1.6, along ? 1.1 : 1.2), M.stone); d.position.set(dx, H + 1.4, dz); d.castShadow = true; scene.add(d);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, along ? 1.2 : 1.2, 10, 1, false, 0, Math.PI), M.zinc); cap.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 1.24, 10, 1, false, 0, Math.PI), M.zinc);cap.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);   // 2 cm proud of the dormer's faces
       if (along) cap.rotation.set(Math.PI / 2, Math.PI / 2, 0);
       cap.position.set(dx, H + 2.2, dz); scene.add(cap);
       const lit = rnd() < 0.25;
@@ -347,7 +349,8 @@ export class ParisCity {
       for (let k = 1; k < 3; k++) { const mu = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.0, 0.06), M.iron); const t = -sw / 2 + k * sw / 3; mu.position.set(fx + (along ? t : 0) + face[0] * 0.06, 1.65, fz + (along ? 0 : t) + face[1] * 0.06); scene.add(mu); }
       // fascia sign
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw + 0.2, 0.62), new THREE.MeshStandardMaterial({ map: signTexture(name, '', col, '#efe6cf'), emissive: 0xffffff, emissiveMap: signTexture(name, '', col, '#efe6cf'), emissiveIntensity: 0.35, roughness: 0.5 }));
-      sign.position.set(fx + face[0] * 0.09, 3.75, fz + face[1] * 0.09); sign.rotation.y = rot; scene.add(sign);
+      sign.position.set(fx + face[0] * 0.085, 3.75, fz + face[1] * 0.085); sign.rotation.y = rot; scene.add(sign);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.24, 0.68, 0.1), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 })); board.position.set(fx + face[0] * 0.03, 3.75, fz + face[1] * 0.03); board.rotation.y = rot; scene.add(board);   // fascia board from the wall out to the sign
       // awning on cafés / bakeries
       if (type === 'cafe' || type === 'bakery' || type === 'flowers') {
         const aw = new THREE.Mesh(new THREE.PlaneGeometry(sw + 0.3, 2.0), new THREE.MeshStandardMaterial({ map: canvasTex(`awn${col}`, 128, 64, (g, Wc, Hc) => { for (let x = 0; x < Wc; x += 16) { g.fillStyle = (x / 16) % 2 ? col : '#d8d0bc'; g.fillRect(x, 0, 16, Hc); } g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, Hc - 8, Wc, 8); }), side: THREE.DoubleSide, roughness: 0.8 }));
@@ -461,7 +464,7 @@ export class ParisCity {
     // archive street door: heavy steel door with keypad and a brass plate
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 1.5), new THREE.MeshStandardMaterial({ color: 0x2a2c2e, metalness: 0.7, roughness: 0.45 }));
     door.position.set(C.x0 + 0.06, 1.2, P.archiveDoor.z); scene.add(door); this.archiveDoorMesh = door;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.14), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x30ff60, emissiveIntensity: 0.25 })); pad.position.set(C.x0 + 0.14, 1.35, P.archiveDoor.z + 1.05); scene.add(pad); this.keypad = pad;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.14), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x30ff60, emissiveIntensity: 0.25 })); pad.position.set(C.x0 + 0.03, 1.35, P.archiveDoor.z + 1.05); scene.add(pad); this.keypad = pad;
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), new THREE.MeshStandardMaterial({ map: signTexture('ARCHIVES PRIVÉES', 'DÉPÔT · ACCÈS RÉSERVÉ', '#8a7440', '#1a1408'), metalness: 0.6, roughness: 0.35 }));
     plate.position.set(C.x0 + 0.03, 1.8, P.archiveDoor.z - 1.2); plate.rotation.y = Math.PI / 2; scene.add(plate);
     // ventilation grate (vent entry) in the courtyard floor by the north wall
@@ -470,11 +473,11 @@ export class ParisCity {
     // power junction box (cut the archive's power)
     const jb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.3), new THREE.MeshStandardMaterial({ color: 0x5a6058, metalness: 0.5, roughness: 0.5 })); jb.position.set(P.junction.x - 0.2, 1.3, P.junction.z); jb.rotation.y = Math.PI / 2; scene.add(jb);
     const warn = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.2), new THREE.MeshBasicMaterial({ map: signTexture('⚡ EDF', '', '#e8c020', '#111') })); warn.position.set(P.junction.x - 0.36, 1.5, P.junction.z); warn.rotation.y = -Math.PI / 2; scene.add(warn);
-    for (let i = 0; i < 3; i++) { const cab = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.5, 6), M.iron); cab.position.set(P.junction.x - 0.1 + i * 0.05, 4.2, P.junction.z); scene.add(cab); }
+    for (let i = 0; i < 3; i++) { const cab = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.5, 6), M.iron); cab.position.set(P.junction.x - 0.1 + i * 0.05, 4.1, P.junction.z); scene.add(cab); }   // cables reach into the box top (1.85)
     // clutter: bins, crates, bicycles shed, wall lamp
     for (const [x, z, id] of [[-80, 9, 'wooden_crate_01'], [-81.5, 9.5, 'wooden_crate_02'], [-70, 13, 'metal_trash_can'], [-84, 31, 'Barrel_01'], [-78, 32, 'utility_box_02']]) this.game.propLib?.place(id, x, z, { rotQ: 0 });
     this.lampAnchors.push({ pos: V(C.x0 + 0.5, 3.2, P.archiveDoor.z), color: 0xfff0d0, power: 28, dist: 14, zone: 'court' });
-    scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.25, 0.3), M.lampGlow), V(C.x0 + 0.15, 3.2, P.archiveDoor.z)));
+    scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.25, 0.3), M.lampGlow), V(C.x0 + 0.1, 3.2, P.archiveDoor.z)));
     this.lampAnchors.push({ pos: V(-77, 3.4, -20), color: 0xffb070, power: 20, dist: 12, zone: 'lane' });
     // Maya's van (dark grey panel van) waiting in the lane
     const van = new THREE.Group(); van.userData.dynamic = true; van.position.copy(P.van);
@@ -531,6 +534,7 @@ export class ParisCity {
     // turnstiles (line at x 346) with gaps
     for (let z = -8; z <= 8; z += 2) { if (Math.abs(z) < 1) continue; props.box(V(1.2, 1.0, 0.25), V(346, 0.5, z), M.metal, { surface: 'metal' }); }
     const tb = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.6), new THREE.MeshBasicMaterial({ map: signTexture('SAINT-VÉRÈNE', 'Direction PORTE NORD', '#1d3f8a', '#ffffff') })); tb.position.set(H.x0 + 0.18, 2.6, 0); tb.rotation.y = Math.PI / 2; scene.add(tb);
+    for (const s of [-1, 1]) { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.52, 4), M.iron); rod.position.set(H.x0 + 0.18, 3.15, s * 1.2); scene.add(rod); }   // the sign hangs from the hall ceiling (3.4)
     // ticket machines + map board
     props.box(V(0.7, 1.7, 0.6), V(340, 0.85, -9.3), new THREE.MeshStandardMaterial({ color: 0x2a5a8a, roughness: 0.4 }), { surface: 'metal' });
     props.box(V(0.7, 1.7, 0.6), V(342, 0.85, -9.3), new THREE.MeshStandardMaterial({ color: 0x2a5a8a, roughness: 0.4 }), { surface: 'metal' });
@@ -560,7 +564,7 @@ export class ParisCity {
       this.lampAnchors.push({ pos: V(x + 3, 3.4, 2.5), color: 0xfff2d8, power: 36, dist: 16, zone: 'metro' });
       const tube = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.06, 0.12), M.lampGlow); tube.position.set(x + 3, 3.9, 2.5); scene.add(tube);
     }
-    for (const x of [306, 318, 330, 342, 350]) { this.lampAnchors.push({ pos: V(x, 2.7, 0), color: 0xfff2d8, power: 26, dist: 12, zone: 'metro' }); const tube = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.1), M.lampGlow); tube.position.set(x, x > 336 ? 3.3 : 2.95, 0); scene.add(tube); }
+    for (const x of [306, 318, 330, 342, 350]) { this.lampAnchors.push({ pos: V(x, 2.7, 0), color: 0xfff2d8, power: 26, dist: 12, zone: 'metro' }); const tube = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.1), M.lampGlow); tube.position.set(x, x > 336 ? 3.375 : 2.975, 0); scene.add(tube); }   // tubes flush under the ceiling (3.4 hall / 3.0 corridor)
     this.metroTrain();
   }
 
@@ -603,7 +607,8 @@ export class ParisCity {
     this.archiveLamps = [];
     const lamp = (x, z, y = 2.7) => { this.lampAnchors.push({ pos: V(x, y, z), color: 0xffd8a0, power: 24, dist: 13, zone: 'archive' }); const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), M.lampGlow.clone()); b.position.set(x, y + 0.1, z); scene.add(b); const cbl = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 4), M.iron); cbl.position.set(x, y + 0.4, z); scene.add(cbl); this.archiveLamps.push(b); };
     this.emergencyAnchors = [];
-    const emer = (x, z) => { this.emergencyAnchors.push({ pos: V(x, 2.6, z), color: 0xff2a14, power: 9, dist: 9, zone: 'archiveDark' }); const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.1), new THREE.MeshBasicMaterial({ color: 0x6a1008 })); b.position.set(x, 2.9, z); scene.add(b); (this.emerBulbs ||= []).push(b); };
+    const emer = (x, z, ceil = 4.25) => {   // hangs on a rod from the ceiling slab
+      this.emergencyAnchors.push({ pos: V(x, 2.6, z), color: 0xff2a14, power: 9, dist: 9, zone: 'archiveDark' }); const b = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.1), new THREE.MeshBasicMaterial({ color: 0x6a1008 })); b.position.set(x, 2.9, z); scene.add(b); const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, ceil - 2.92, 4), M.iron); rod.position.set(x, (ceil + 2.92) / 2, z); scene.add(rod); (this.emerBulbs ||= []).push(b); };
     // front stairs landing + guard room (x 302..322, z 62..86)
     room(302, 322, 60, 86); wall(301.7, 302, 60, 86); wall(322, 322.3, 60, 86); wall(302, 322, 59.7, 60);
     wall(302, 310, 86, 86.3); wall(314, 322, 86, 86.3);
@@ -644,7 +649,7 @@ export class ParisCity {
     cage(350, 361.9, 139, 139); cage(350, 350, 139, 144.5); cage(350, 350, 146.5, 151.9);
     const safe = props.box(V(1.0, 1.4, 0.9), V(360.8, 0.7, 147), new THREE.MeshStandardMaterial({ color: 0x3a3c3a, metalness: 0.7, roughness: 0.4 }), { surface: 'metal' });
     const term = props.box(V(1.4, 0.8, 0.7), V(356, 0.4, 150.9), M.metal, { surface: 'metal' });
-    const scr = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.05), new THREE.MeshStandardMaterial({ color: 0x050505, emissive: 0x40c0a0, emissiveIntensity: 0.6 })); scr.position.set(356, 1.15, 150.6); scene.add(scr); this.vaultScreen = scr;
+    const scr = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.05), new THREE.MeshStandardMaterial({ color: 0x050505, emissive: 0x40c0a0, emissiveIntensity: 0.6 })); scr.position.set(356, 1.03, 150.75); scene.add(scr); this.vaultScreen = scr;   // stands on the terminal (top 0.8)
     for (let i = 0; i < 3; i++) props.box(V(0.6, 2.0, 0.9), V(352 + i * 0.7, 1.0, 140.2), new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.5, roughness: 0.4 }), { surface: 'metal' });   // server racks
     for (let i = 0; i < 18; i++) { const led = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.01), new THREE.MeshBasicMaterial({ color: i % 3 ? 0x30ff60 : 0xffa020 })); led.position.set(352 + (i % 3) * 0.7 - 0.15 + (i % 2) * 0.1, 0.4 + Math.floor(i / 3) * 0.25, 140.66); scene.add(led); }
     for (const [x, z] of [[306, 124], [320, 136], [334, 136], [306, 146], [320, 148], [340, 128], [355, 133], [355, 146]]) lamp(x, z, 3.6);
@@ -653,8 +658,11 @@ export class ParisCity {
     props.box(V(2.2, 1.4, 1.2), V(303, 0.7, 150), new THREE.MeshStandardMaterial({ color: 0x5a6a3a, metalness: 0.4, roughness: 0.6 }), { surface: 'metal' });
     // exit tunnel E (x 362..400, z 132..136) to the ladder
     room(362, 400, 132, 136); wall(362, 400, 131.7, 132); wall(362, 400, 136, 136.3); wall(400, 400.3, 132, 136);
-    for (let i = 0; i < 9; i++) { const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), M.iron); rung.rotation.z = Math.PI / 2; rung.position.set(399.6, 0.3 + i * 0.35, 134); scene.add(rung); }
-    lamp(372, 134); lamp(390, 134); emer(382, 134);
+    // wall ladder on the end wall (x 400): rungs between two stiles, stiles bolted to the wall
+    for (let i = 0; i < 9; i++) { const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), M.iron); rung.rotation.x = Math.PI / 2; rung.position.set(399.8, 0.3 + i * 0.35, 134); scene.add(rung); }
+    for (const s of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.05, 3.25, 0.06), M.iron); st.position.set(399.8, 1.6, 134 + s * 0.25); scene.add(st);
+      for (const y of [0.5, 2.8]) { const br = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.04), M.iron); br.position.set(399.92, y, 134 + s * 0.25); scene.add(br); } }
+    lamp(372, 134); lamp(390, 134); emer(382, 134, 3.25);
   }
 
   // ---------------- dynamic light pool ----------------

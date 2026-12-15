@@ -82,6 +82,7 @@ export class EnemyBase {
       const roof = []; for (let i = 0; i < 4; i++) roof.push(this.mesh(g, new THREE.BoxGeometry(W + 0.3, 0.3, L / 4), M.concDark, 0, H + 0.15, -L / 2 + (i + 0.5) * L / 4));
       for (const z of [-4, 3]) roof.push(this.mesh(g, new THREE.CylinderGeometry(0.04, 0.06, 5, 5), M.steel, 2.5, H + 2.6, z));
       roof.push(this.mesh(g, new THREE.CylinderGeometry(1.1, 0.4, 0.3, 14), M.metal, -2, H + 1.0, 4, { rz: 0.6 }));
+      roof.push(this.mesh(g, new THREE.CylinderGeometry(0.07, 0.09, 0.75, 6), M.steel, -2, H + 0.62, 4));   // dish post on the roof slab
       this.add('barracks', g, { hp: 340, radius: 8, cols: [this.collider(g, W, H + 0.5, L)], key: true, name: '사령부 건물' }).parts = { walls, roof };
     }
     {
@@ -111,7 +112,8 @@ export class EnemyBase {
         m.rotation.set(0.5, Math.atan2(b[0] - a[0], b[1] - a[1]), Math.PI / 2);
       }
       for (const y of [14, 17.5]) this.mesh(lat, new THREE.CylinderGeometry(0.8, 0.5, 0.25, 14), M.metal, 0.6, y, 0, { rz: Math.PI / 2.3 });
-      this.mesh(lat, new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }), 0, H + 0.2, 0, { cast: false });
+      this.mesh(lat, new THREE.CylinderGeometry(1.1, 1.1, 0.08, 12), M.steel, 0, H, 0);   // top plate over the three legs, carries the beacon
+      this.mesh(lat, new THREE.SphereGeometry(0.15, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }), 0, H + 0.18, 0, { cast: false });
       this.add('mast', g, { hp: 150, radius: 3, cols: [this.collider(g, 1.8, H, 1.8)], key: true, name: '통신탑' }).parts = { lat, H };
     }
     // ---- fuel depot (key): three horizontal tanks on cradles, drums, berm ----
@@ -141,8 +143,10 @@ export class EnemyBase {
     }
     {
       const g = this.group(14, 22); for (let a = 0; a < 10; a++) { const ang = a / 10 * Math.PI * 2; this.mesh(g, new THREE.BoxGeometry(1.3, 0.8, 0.6), M.sand, Math.cos(ang) * 2.4, 0.4, Math.sin(ang) * 2.4, { ry: -ang }); }
+      this.mesh(g, new THREE.CylinderGeometry(0.32, 0.42, 0.75, 12), M.steel, 0, 0.36, 0);   // pedestal under the traversing mount
       const mount = new THREE.Group(); mount.position.y = 1.0; g.add(mount); this.mesh(mount, new THREE.BoxGeometry(1.0, 0.6, 1.0), M.metal, 0, 0, 0);
-      const barrels = new THREE.Group(); barrels.position.y = 0.5; barrels.rotation.x = -0.9; mount.add(barrels);
+      const barrels = new THREE.Group(); barrels.position.y = 0.38; barrels.rotation.x = -0.9; mount.add(barrels);
+      this.mesh(barrels, new THREE.BoxGeometry(0.55, 0.3, 0.6), M.metal, 0, 0, 0.05);   // cradle: the barrels' breech end sits in it
       for (const s of [-1, 1]) this.mesh(barrels, new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), M.steel, s * 0.18, 0, 1.1, { rx: Math.PI / 2 });
       this.add('aa', g, { hp: 100, radius: 2.5, cols: [this.collider(g, 5, 1.2, 5)], name: '대공포' }).parts = { mount, barrels };
       this.aa = { mount, barrels, g };

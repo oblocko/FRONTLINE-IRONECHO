@@ -101,8 +101,8 @@ function typeGeo(type) {
     if (bx !== null) G.trim.push(box(0.09, top - c0[1], 0.05, bx, (top + c0[1]) / 2, sgn * zs((top + c0[1]) / 2)));
     if (type === 'van' || type === 'suv' || type === 'hatch') G.trim.push(box(0.08, top - c0[1] - 0.06, 0.05, (c3[0] + bx) / 2 - 0.1, (top + c0[1]) / 2, sgn * zs((top + c0[1]) / 2)));
     // belt moulding, side skirt, door seams + handles
-    G.trim.push(box(Math.abs(c1[0] - c0[0]), 0.025, 0.02, (c0[0] + c1[0]) / 2, c0[1] - 0.01, sgn * (W / 2 - 0.01)));
-    G.black.push(box(Math.abs(T.axles[1] - T.axles[0]) - T.r * 2.3, 0.08, 0.04, (T.axles[0] + T.axles[1]) / 2, 0.33 + ride, sgn * (W / 2 - 0.02)));
+    G.trim.push(box(Math.abs(c1[0] - c0[0]), 0.025, 0.02, (c0[0] + c1[0]) / 2, c0[1] - 0.01, sgn * (W / 2 - 0.007)));
+    G.black.push(box(Math.abs(T.axles[1] - T.axles[0]) - T.r * 2.3, 0.08, 0.04, (T.axles[0] + T.axles[1]) / 2, 0.33 + ride, sgn * (W / 2 - 0.017)));
     if (!T.cab) for (const x of [bx - 0.02, bx + (c1[0] - bx) * 0.98, (c0[0] + bx) / 2 - 0.25]) G.black.push(box(0.012, c0[1] - 0.42 - ride, 0.01, x, (c0[1] + 0.42 + ride) / 2, sgn * (W / 2 + 0.002)));
     for (const x of T.cab ? [2.1] : [bx + 0.35, bx - 0.7]) G.trim.push(box(0.16, 0.03, 0.025, x, c0[1] - 0.12, sgn * (W / 2 + 0.01)));
     // mirror

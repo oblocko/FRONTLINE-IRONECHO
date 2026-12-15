@@ -170,7 +170,7 @@ export class MumbaiMarket {
     w.addBoxCentered(V(cx, H / 2, cz), V(W, H, D), { surface: 'concrete', cover: true, walkable: roof });
     // parapet + water tank + dish on the roof
     const par = new THREE.Mesh(new THREE.BoxGeometry(W, 0.9, D), M.conc); par.scale.set(1, 1, 1); par.position.set(cx, H + 0.45, cz);
-    const parW = 0.25; for (const [px, pz, sx, sz] of [[cx, z0 + parW / 2, W, parW], [cx, z1 - parW / 2, W, parW], [x0 + parW / 2, cz, parW, D], [x1 - parW / 2, cz, parW, D]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.9, sz), M.conc); p.position.set(px, H + 0.45, pz); scene.add(p); if (roof && pz !== z1 - parW / 2) w.addBoxCentered(V(px, H + 0.45, pz), V(sx, 0.9, sz), { surface: 'concrete', cover: true, walkable: false }); }
+    const parW = 0.25; for (const [px, pz, sx, sz] of [[cx, z0 + parW / 2, W - parW * 2, parW], [cx, z1 - parW / 2, W - parW * 2, parW], [x0 + parW / 2, cz, parW, D], [x1 - parW / 2, cz, parW, D]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.9, sz), M.conc); p.position.set(px, H + 0.45, pz); scene.add(p); if (roof && pz !== z1 - parW / 2) w.addBoxCentered(V(px, H + 0.45, pz), V(sx, 0.9, sz), { surface: 'concrete', cover: true, walkable: false }); }
     if (rnd() < 0.7) { const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.4, 12), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 })); tank.position.set(cx + (rnd() - 0.5) * W * 0.5, H + 0.7, cz + (rnd() - 0.5) * D * 0.5); scene.add(tank); }
     // balconies with railings + hanging laundry on the street side
     if (face) {
@@ -216,7 +216,8 @@ export class MumbaiMarket {
     for (let z = -54; z < 78; z += 3.2) { if ((z > -27 && z < -12) || (z > 5 && z < 15)) continue; this.stall(-5.2, z, Math.PI / 2, k++); this.stall(5.2, z, -Math.PI / 2, k++); }
     // neon / shop signs (fictional)
     const signs = [['SHREE MOBILE', '#40e0ff'], ['CHAI 24H', '#ffb040'], ['MEHTA SAREES', '#ff50a0'], ['RAJ ELECTRICALS', '#60ff80'], ['NOOR STORES', '#ffe060'], ['LUCKY TAILORS', '#ff7040'], ['SAI MEDICALS', '#40ff90'], ['GOLDEN BAKERY', '#ffd040']];
-    signs.forEach(([t, c], i) => { const s = i % 2 ? 1 : -1; this.neon(s * 6.98, 4.2 + (i % 3) * 0.6, -48 + i * 16, s > 0 ? -Math.PI / 2 : Math.PI / 2, t, c); });
+    signs.forEach(([t, c], i) => { const z = -48 + i * 16 + (i === 2 ? 4 : 0); const s = i % 2 && z > -26 ? 1 : -1;   // no east-side building south of z -26: those signs go on the west side
+      this.neon(s * 6.98, 4.2 + (i % 3) * 0.6, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, t, c); });
     // a few more kinds, placed by hand above the stalls: lit flex boxes (one with marquee bulbs), projecting
     // blades for the hotel and the clinic upstairs, small point signs (fictional)
     { const sc = this.game.renderer.scene, put = (g, side, y, z) => { g.position.set(side * 6.98, y, z); g.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2; sc.add(g); };
@@ -229,8 +230,14 @@ export class MumbaiMarket {
       put(SK.point('Rx', { shape: 'round', bg: '#ffffff', fg: '#1e8a4a', size: 0.6 }), -1, 3.7, 58); }
     // overhead wires + bulb strings across the lane
     const scene = this.game.renderer.scene;
-    for (let z = -50; z < 80; z += 7) { const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 14, 4), this.M.wire); wire.rotation.z = Math.PI / 2; wire.position.set(0, 5.5 + Math.sin(z) * 0.3, z); scene.add(wire);
-      for (let x = -6; x <= 6; x += 1.5) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), this.M.bulb); b.position.set(x, 5.4 + Math.sin(z) * 0.3 - (1 - (x / 7) ** 2) * 0.5, z); scene.add(b); } }
+    // each wire sags between the facades at x ±7 and the bulbs hang from it; only where both sides have a building
+    const walled = (z) => z > -14 && z < 80 && !(z > 7 && z < 13);
+    for (let z = -50; z < 80; z += 7) {
+      if (!walled(z)) continue;
+      const base = 5.4 + Math.sin(z) * 0.3, sag = (x) => base - (1 - (x / 7) ** 2) * 0.5 + 0.065;
+      const pts = []; for (let x = -7; x <= 7.001; x += 1) pts.push(new THREE.Vector3(x, sag(x), z));
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.01, 3, false), this.M.wire));
+      for (let x = -6; x <= 6; x += 1.5) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), this.M.bulb); b.position.set(x, sag(x) - 0.065, z); scene.add(b); } }
   }
 
   cross() {
@@ -240,7 +247,7 @@ export class MumbaiMarket {
     this.block(21, 40, -14, 7, { floors: 4, k: k++, face: [0, 1] });
     this.block(21, 40, 13, 40, { floors: 3, k: k++, face: [0, -1] });
     this.block(40, 60, 13, 40, { floors: 3, k: k++ });
-    this.block(-20, -7, 13, 24, { floors: 3, k: k++ });
+    { k++; if (rnd() < 0.7) { rnd(); rnd(); } }   // (a block at -20..-7 / 13..24 sat inside the bazaar block there: removed, random sequence kept)
     for (const [x, z, r] of [[26, 10, 0.2], [32, 9.2, -0.1], [-30, 10.5, 1.5], [-42, 9, 1.7]]) {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = r; g.userData.dynamic = false;
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.5, 2.6), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 })); body.position.y = 1.0; g.add(body);
@@ -265,7 +272,10 @@ export class MumbaiMarket {
     // stairs (steps as walkable boxes) from the street up to the deck
     const stair = (S, dir) => { const n = 30; const len = S.z1 - S.z0; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const z = dir > 0 ? S.z0 + t * len : S.z1 - t * len; const h = (i + 1) * (R.y / n); props.box(V(S.x1 - S.x0, h, len / n + 0.02), V((S.x0 + S.x1) / 2, h / 2, z), M.conc, { surface: 'concrete', walkable: true, uvScale: 0.6 }); } };
     stair(MUMBAI.stationE, -1); stair(MUMBAI.stationW, -1);
-    for (const S of [MUMBAI.stationE, MUMBAI.stationW]) this.neon((S.x0 + S.x1) / 2, 3.2, S.z1 + 0.3, 0, 'STATION', '#80c0ff');
+    for (const S of [MUMBAI.stationE, MUMBAI.stationW]) {   // sign on two posts at the stair foot
+      this.neon((S.x0 + S.x1) / 2, 3.2, S.z1 + 0.3, 0, 'STATION', '#80c0ff');
+      for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6), M.iron); post.position.set((S.x0 + S.x1) / 2 + s * 1.45, 1.8, S.z1 + 0.25); scene.add(post); }
+    }
     for (let x = x0 + 15; x < x1; x += 30) this.anchors.push({ pos: V(x, R.y + 5.4, cz), color: 0xd0e0ff, power: 20, dist: 14 });
   }
 
@@ -297,7 +307,7 @@ export class MumbaiMarket {
     // the auction: table, lamps, chairs, crates of "lots"
     const A = MUMBAI.auctionTable;
     props.box(V(3.6, 0.85, 1.2), V(A.x, 0.42, A.z), M.wood, { surface: 'wood' });
-    for (const dx of [-1.2, 0, 1.2]) { const lamp = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.3, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, side: THREE.DoubleSide })); lamp.position.set(A.x + dx, 4.2, A.z); scene.add(lamp); const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), M.bulb); b.position.set(A.x + dx, 4.05, A.z); scene.add(b); }
+    for (const dx of [-1.2, 0, 1.2]) { const lamp = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.3, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, side: THREE.DoubleSide })); lamp.position.set(A.x + dx, 4.2, A.z); scene.add(lamp); const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 3.2, 4), M.wire); cord.position.set(A.x + dx, 5.93, A.z); scene.add(cord); const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6), M.wire); sock.position.set(A.x + dx, 4.22, A.z); scene.add(sock); const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), M.bulb); b.position.set(A.x + dx, 4.05, A.z); scene.add(b); }
     this.anchors.push({ pos: V(A.x, 4.0, A.z), color: 0xfff0d0, power: 60, dist: 16, keep: true });
     this.anchors.push({ pos: V(A.x - 6, 4.0, A.z), color: 0xffe0b0, power: 30, dist: 14, keep: true });
     for (const [x, z] of [[90, -70], [91.4, -70], [90, -56], [92, -57.2]]) this.game.propLib?.place('wooden_crate_02', x, z, { rotQ: 0 });
