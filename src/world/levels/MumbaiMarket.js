@@ -354,6 +354,8 @@ export class MumbaiMarket {
     props.box(V(1.8, 0.85, 0.9), V(-81, 0.42, 55), M.wood, { surface: 'wood' });
     this.anchors.push({ pos: V(-81, 3.6, 55), color: 0xffc880, power: 26, dist: 12, keep: true, zone: 'godown' });
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), M.bulb); b.position.set(-81, 3.8, 55); scene.add(b); this.godownBulb = b;
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.08, 8), new THREE.MeshStandardMaterial({ color: 0x2a2a28, roughness: 0.6 })); sock.position.set(-81, 3.92, 55); scene.add(sock);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, H - 3.95, 4), sock.material); cord.position.set(-81, (H + 3.95) / 2, 55); scene.add(cord);
   }
 
   blockers() {

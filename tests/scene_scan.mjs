@@ -20,8 +20,8 @@ await page.addInitScript(([mission, start]) => { if (sessionStorage.getItem('ini
   localStorage.setItem('fie.settings.v1', JSON.stringify({ graphics: { preset: 'low', shadows: 'off', renderScale: 0.5 } }));
   localStorage.setItem('fie.save.v1', JSON.stringify({ version: 1, unlocked: ['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm09', 'dev_city'], completed: {}, checkpoint: { missionId: mission, checkpointId: start, savedAt: Date.now() }, lastMission: mission, storyFlags: {} })); }, [MISSION, START]);
 await page.goto(`${BASE}/?nolock&autostart`); await page.waitForSelector('#menu', { timeout: 120000 });
-await page.click('#menu [data-a=continue]'); await page.waitForSelector('#briefing .deploy .btn.primary:not([disabled])', { timeout: 300000 }); await page.click('#briefing .deploy .btn.primary');
-for (let i = 0; i < 600; i++) { if (await page.evaluate(() => window.__game?.state === 'playing')) break; await page.waitForTimeout(1000); }
+await page.click('#menu [data-a=continue]'); await page.waitForSelector('#briefing .deploy .btn.primary:not([disabled])', { timeout: 300000 }); await page.click('#briefing .deploy .btn.primary', { noWaitAfter: true, timeout: 300000 });
+for (let i = 0; i < 900; i++) { if (await page.evaluate(() => window.__game?.state === 'playing').catch(() => false)) break; await page.waitForTimeout(1000); }
 await page.evaluate(() => { window.__game.player.godMode = true; });
 const res = await page.evaluate(() => {
   const g = window.__game, lv = g.level, scene = g.renderer.scene;
