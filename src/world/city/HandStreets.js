@@ -202,7 +202,11 @@ export function modernBuilding(ctx, b) {
     for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const te = edge(rr, sx, sz); B.box(m.rail, sx ? 0.04 : te.len, 1.0, sx ? te.len : 0.04, te.cx, top + 0.6, te.cz); }
     const umb = flatMat(b.roofDeck === true ? 0xe8e0d0 : b.roofDeck, { roughness: 0.9, key: `hsumb${b.roofDeck}` });
     for (let u = rr.z0 + 3; u < rr.z1 - 2; u += 5) for (const xx of [rr.x0 + rr.w * 0.3, rr.x0 + rr.w * 0.7]) { B.add(new THREE.ConeGeometry(1.3, 0.45, 8, 1, true).translate(xx, top + 2.4, u), umb); B.box(m.steel, 0.04, 2.2, 0.04, xx, top + 1.2, u); B.add(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 14).translate(xx, top + 0.85, u), m.white); }
-    const bulb = new THREE.MeshBasicMaterial({ color: 0xffe0a0, toneMapped: false }); for (let u = rr.z0 + 0.5; u < rr.z1; u += 0.8) B.add(new THREE.SphereGeometry(0.06, 6, 4).translate(rr.x0 + 0.2, top + 2.6 - 0.3 * Math.sin(((u - rr.z0) / rr.d) * Math.PI * 3), u), bulb, { cast: false }); }
+    const bulb = new THREE.MeshBasicMaterial({ color: 0xffe0a0, toneMapped: false }), lx = rr.x0 + 0.2, sag = (u) => top + 2.6 - 0.3 * Math.abs(Math.sin(((u - rr.z0) / rr.d) * Math.PI * 3));
+    const pts = []; for (let k = 0; k <= 36; k++) { const u = rr.z0 + rr.d * k / 36; pts.push(new THREE.Vector3(lx, sag(u), u)); }
+    B.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 72, 0.01, 4, false), m.steel, { cast: false });   // festoon wire, posts at the ends and at each low point's peak
+    for (let k = 0; k <= 3; k++) { const u = rr.z0 + rr.d * k / 3; B.box(m.steel, 0.05, 2.62, 0.05, lx, top + 1.31, u); }
+    for (let u = rr.z0 + 0.5; u < rr.z1; u += 0.8) B.add(new THREE.SphereGeometry(0.06, 6, 4).translate(lx, sag(u) - 0.068, u), bulb, { cast: false }); }
   else rooftop(ctx, new Rect(tr.x0 + 2, tr.z0 + 2, tr.x1 - 2, tr.z1 - 2), y0 + H, [-nx, 0], { units: 3, tank: false });
   // the back (service lane): plain service doors
   { const be = edge(rect, -nx, 0); for (let u = -be.len / 2 + 4; u < be.len / 2 - 2; u += 9) { const [dx, dz] = onFace(be, -nx, 0, u, 0.03); B.box(m.steel, 0.06, 2.2, 1.2, dx, y0 + 1.1, dz); } }

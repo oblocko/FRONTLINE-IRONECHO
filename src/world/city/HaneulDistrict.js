@@ -380,7 +380,11 @@ function connector(ctx) {
   for (const [x0, x1] of [[SQ.x1, -575], [-565, ART.x0]]) { const r = new Rect(x0, z0, x1, z1); plan.block(r, 'commercial', '하늘 보행로'); plan.walk(r, 'plaza'); batch.box(lightPave(), r.w, 0.03, r.d, r.cx, CURB + 0.015, r.cz, 0, { cast: false });
     for (let x = x0 + 8; x < x1 - 6; x += 14) { batch.box(wallMat('stone', 0xb0a898), 3, 0.5, 1.4, x, CURB + 0.25, z0 + 1.2); bench(ctx, x + 4, z0 + 1.2, false); tree(ctx, x, z0 + 1.2, 0.8); } }
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffe0a0, toneMapped: false }), wire = flatMat(0x1a1a1a, { key: 'hd_wire' });
-  for (let x = SQ.x1 + 4; x < ART.x0 - 2; x += 6) { if (x > -577 && x < -563) continue; batch.add(new THREE.CylinderGeometry(0.01, 0.01, z1 - z0, 4).rotateX(Math.PI / 2).translate(x, CURB + 6, zc), wire); for (let z = z0 + 0.5; z < z1; z += 1.2) batch.add(new THREE.SphereGeometry(0.07, 6, 4).translate(x, CURB + 6 - 0.5 * Math.sin(((z - z0) / (z1 - z0)) * Math.PI), z), bulb, { cast: false }); }
+  for (let x = SQ.x1 + 4; x < ART.x0 - 2; x += 6) { if (x > -577 && x < -563) continue; const sagY = (z) => CURB + 6 - 0.5 * Math.sin(((z - z0) / (z1 - z0)) * Math.PI);
+    const pts = []; for (let k = 0; k <= 16; k++) { const z = z0 + 0.3 + (z1 - z0 - 0.6) * k / 16; pts.push(new THREE.Vector3(x, sagY(z), z)); }
+    batch.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 4, false), wire, { cast: false });   // the sagging wire between two masts
+    for (const pz of [z0 + 0.3, z1 - 0.3]) batch.add(new THREE.CylinderGeometry(0.05, 0.06, 6.2, 8).translate(x, CURB + 3.1, pz), wire);
+    for (let z = z0 + 0.5; z < z1; z += 1.2) batch.add(new THREE.SphereGeometry(0.07, 6, 4).translate(x, sagY(z) - 0.075, z), bulb, { cast: false }); }
   const zebra = paintMat(0xe8e4d8);
   for (const [x0, x1] of [[-575, -565], [ART.x0, ART.x1]]) for (let z = z0 + 0.4; z < z1 - 0.3; z += 1.0) batch.box(zebra, x1 - x0 - 1, 0.01, 0.5, (x0 + x1) / 2, 0.012, z, 0, { cast: false });
   const s = SK.pylon('하늘 보행로', [['하늘숲 광장 ←', '#2a5a3a', '#ffffff'], ['하늘길 →', '#1a4a7a', '#ffffff'], ['하늘 광장 →', '#c8641a', '#ffffff']], { h: 3.4, w: 1.1, titleBg: '#1a4a7a' });
