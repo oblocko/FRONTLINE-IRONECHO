@@ -7,7 +7,7 @@
 //            pointing / halt gestures, head look-at.
 // Same public interface as the procedural Actor (target / anim / rayTest / die …).
 import * as THREE from 'three';
-import { characterLib, skinTone, cloneBody, bodyMaterial, garmentMaterial, maskMaterial, gearFor, lookKey, lookFor, isFemale, LOOKS, buildNpcWeapon, weaponTypeFor, vhash } from './CharacterLib.js';
+import { characterLib, skinTone, cloneBody, bodyMaterial, garmentMaterial, maskMaterial, gearFor, headwearFor, lookKey, lookFor, isFemale, LOOKS, buildNpcWeapon, weaponTypeFor, vhash } from './CharacterLib.js';
 import { buildNpcRifle } from './HumanModel.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -71,6 +71,8 @@ export class ModelActor {
     this.model.traverse((o) => { if (o.isSkinnedMesh && /hair/i.test(o.material?.name || '') && !o.userData.browFixed) { o.material = o.material.clone(); o.material.map = null; o.material.alphaMap = null; o.material.transparent = false; o.material.color.setHex(0x1c150f); o.material.roughness = 0.95; o.userData.browFixed = true; } });
     if (lk.mask && shells.mask) { shells.mask.visible = true; shells.mask.material = maskMaterial(lk.mask, look); this.model.traverse((o) => { if (o.isSkinnedMesh && /hair/i.test(o.material?.name || '')) o.visible = false; }); }
     else if (lk.gaiter && vhash(variant * 13 + 5) < lk.gaiter && shells.gaiter) { shells.gaiter.visible = true; shells.gaiter.material = maskMaterial('camo', look); }
+    const hw = headwearFor(look, variant, hat, sex); this.headwear = hw;
+    if ((hw.face === 'gaiter' || hw.face === 'scarf') && shells.gaiter) { shells.gaiter.visible = true; shells.gaiter.material = maskMaterial(hw.faceCol, 'face'); }
     for (const [k, o] of Object.entries(shells)) if (!o.visible) o.parent.remove(o);
     const B = this.bones;
     // hair / eyebrows (rest-space meshes re-parented to the head bone)
@@ -106,9 +108,11 @@ export class ModelActor {
     }
     if (hat === 'none' || hat === 'headset') {
       // no twin buns: they read as a costume, not as the women of these streets / this unit
-      const pick = sex === 'f' ? (look === 'nadia' || look === 'maya' ? 'hair_long' : ['hair_long', 'hair_buzzedfemale', 'hair_long'][variant % 3]) : ['hair_simpleparted', 'hair_buzzed', 'hair_simpleparted'][variant % 3];
-      addHair(pick, HAIRC[variant % HAIRC.length]);
-      if (sex === 'm' && civ && variant % 5 === 3) addHair('hair_beard', HAIRC[variant % HAIRC.length]);
+      let pick = sex === 'f' ? (look === 'nadia' || look === 'maya' ? 'hair_long' : ['hair_long', 'hair_buzzedfemale', 'hair_long'][variant % 3]) : ['hair_simpleparted', 'hair_buzzed', 'hair_simpleparted'][variant % 3];
+      // under a cap / beanie / hood only close-cropped hair (anything fuller would push through the crown)
+      if (hw.top) pick = hw.top === 'hood' ? null : sex === 'f' ? 'hair_buzzedfemale' : 'hair_buzzed';
+      if (pick) addHair(pick, HAIRC[variant % HAIRC.length]);
+      if (sex === 'm' && civ && variant % 5 === 3 && !hw.face) addHair('hair_beard', HAIRC[variant % HAIRC.length]);
     } else if (look === 'us' && sex === 'm' && variant % 5 === 4) { addHair('hair_beard', HAIRC[variant % HAIRC.length]);
     } else if (hat === 'cap') addHair('hair_buzzed', HAIRC[variant % HAIRC.length]);
     // rigid gear

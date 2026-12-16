@@ -119,12 +119,13 @@ function prepBody(gltf) {
     gaiter: buildShell(g, (i) => { const w = W(i); return w.skin > 0.5 && pos.getY(i) < eyeY - 0.03; }, () => 0.008, 6),
     // everyday clothes: a top and trousers as two shells cut with room in them (more smoothing, a larger offset), so
     // the cloth hangs off the body instead of tracing it. They overlap one row at the hem: the top sits outside.
-    casualTop: buildShell(g, (i) => { const w = W(i); return w.top + w.arm + w.fore > 0.3 && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.056 * (w.top + w.pants) + 0.044 * w.arm + 0.036 * w.fore; }, 18),
-    casualTee: buildShell(g, (i) => { const w = W(i); return w.top + w.arm > 0.3 && w.fore < 0.4 && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.05 * (w.top + w.pants) + 0.04 * w.arm + 0.03 * w.fore; }, 16),
-    casualPants: buildShell(g, (i) => { const w = W(i); return w.pants + w.boot > 0.3 && w.glove < 0.5 && w.top < 0.75; }, (i) => { const w = W(i); return 0.044 * (w.pants + w.top) + 0.013 * w.boot; }, 18),
+    casualTop: buildShell(g, (i) => { const w = W(i); return (w.top + w.arm + w.fore > 0.3 || (w.pants > 0.3 && pos.getY(i) > pelY - 0.12)) && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.056 * w.top + 0.064 * w.pants + 0.044 * w.arm + 0.036 * w.fore; }, 18),
+    casualTee: buildShell(g, (i) => { const w = W(i); return (w.top + w.arm > 0.3 || (w.pants > 0.3 && pos.getY(i) > pelY - 0.12)) && w.fore < 0.4 && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.05 * w.top + 0.062 * w.pants + 0.04 * w.arm + 0.03 * w.fore; }, 16),
+    // trousers run up to the waist under the top (hidden there, but never a gap at the hem or the crotch)
+    casualPants: buildShell(g, (i) => { const w = W(i); return (w.pants + w.boot > 0.3 || (w.top > 0.3 && pos.getY(i) < pelY + 0.06)) && w.glove < 0.5 && w.arm + w.fore < 0.3; }, (i) => { const w = W(i); return 0.044 * w.pants + 0.03 * w.top + 0.013 * w.boot; }, 18),
     // field clothes (contractors, Nadia): the shirt at uniform fit, trousers with room above the knee, bloused into the boots
     uniTop: buildShell(g, (i) => { const w = W(i); return w.top + w.arm + w.fore > 0.3 && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.022 * (w.top + w.pants) + 0.02 * w.arm + 0.016 * w.fore; }, 10),
-    tacPants: buildShell(g, (i) => { const w = W(i); return w.pants + w.boot > 0.3 && w.glove < 0.5 && w.top < 0.75; }, (i) => { const w = W(i); const k = Math.min(1, Math.max(0, (pos.getY(i) - 0.2) / 0.22)); return (0.016 + 0.022 * k) * (w.pants + w.top) + 0.012 * w.boot; }, 14),
+    tacPants: buildShell(g, (i) => { const w = W(i); return (w.pants + w.boot > 0.3 || (w.top > 0.3 && pos.getY(i) < pelY + 0.06)) && w.glove < 0.5 && w.arm + w.fore < 0.3; }, (i) => { const w = W(i); const k = Math.min(1, Math.max(0, (pos.getY(i) - 0.2) / 0.22)); return (0.016 + 0.022 * k) * (w.pants + w.top) + 0.012 * w.boot; }, 14),
   };
   for (const [name, geo] of Object.entries(shells)) {
     const sm = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial()); sm.name = 'shell_' + name; sm.visible = false;
@@ -152,7 +153,7 @@ function prepBody(gltf) {
     top: (y, o) => section(shells.casualTop, y, o), tee: (y, o) => section(shells.casualTee, y, o), pants: (y, o) => section(shells.casualPants, y, o),
     neck: (y) => section(g, y, { skin: true, band: 0.01 }),
   };
-  return { scene, body, rest, eyeY, faceZ, eye, skinAvg, sec, pelY, hemY: pelY - 0.13 };
+  return { scene, body, rest, eyeY, faceZ, eye, skinAvg, sec, pelY, hemY: pelY - 0.125 };
 }
 
 export function loadCharacters() {
@@ -182,7 +183,7 @@ export function loadCharacters() {
 // paint: face camouflage cream; coat: officer's greatcoat (+ skirt geometry)
 export const LOOKS = {
   // ROK army (granite digital), worn with a camo neck gaiter by some
-  rok: { cloth: 'camoROK', top: 0xffffff, pants: 0xffffff, boot: 0x16161a, glove: 0x1c1d1e, rep: 7, gaiter: 0.35 },
+  rok: { cloth: 'camoROK', top: 0xffffff, pants: 0xffffff, boot: 0x16161a, glove: 0x1c1d1e, rep: 7, gaiter: 0.55 },
   // ROK special warfare: combat shirt (plain torso, pixel camo arms), camo face mask
   rok_sf: { cloth: 'camoROKSF', top: 0xffffff, pants: 0xffffff, shirt: 0x55583f, boot: 0x6a6656, glove: 0x2a2b26, rep: 7, mask: 'camo' },
   // ROK 707: all black
@@ -204,13 +205,13 @@ export const LOOKS = {
 // civilians: an outfit (cut) and colours that suit it — muted, everyday
 const OUTFITS = [['tee', 0.22], ['jacket', 0.28], ['hoodie', 0.18], ['coat', 0.16], ['shirt', 0.16]];
 const OUTFIT_TOPS = {
-  tee: [0xcfcac0, 0x2a2c30, 0x44546a, 0x6e2e2e, 0x56614a, 0x9c9484, 0x2e4256, 0x8a7a5e],
-  jacket: [0x1f2328, 0x3a3f45, 0x4a4232, 0x283548, 0x5a5040, 0x2e3a2e, 0x5e3024, 0x6a6a64],
-  hoodie: [0x2c2e33, 0x55575b, 0x384a62, 0x632a30, 0x3e4a3a, 0x847e70, 0x22252a],
-  coat: [0x2a2622, 0x4a3c2e, 0x5e5648, 0x22262e, 0x6a5a42, 0x3a2a2e, 0x46494c],
-  shirt: [0xc4c8ce, 0x8a9eb4, 0xd2cab8, 0x56667a, 0x2e3640, 0x7a8a72],
+  tee: [0xe4e0d8, 0xcfcac0, 0x7f93ab, 0xa64a42, 0x8a9a72, 0xc8b48c, 0x4a6a8a, 0xd8a24a, 0x3a3c40],
+  jacket: [0x6a7a8e, 0x8a7a5e, 0x4a5a3e, 0x2e3e5a, 0xa08a6a, 0x7a3a2e, 0x5a5e62, 0xb8b0a0],
+  hoodie: [0x8a8c90, 0x5a7898, 0xb04a44, 0x6e7e5a, 0xc8c0b0, 0x3e4a62, 0xd09a4a],
+  coat: [0x8a7458, 0xa89a80, 0x5e5648, 0x3a4252, 0x6e3a34, 0xc0b6a2, 0x4a4e52],
+  shirt: [0xe2e4e8, 0x9ab0c8, 0xe0d8c8, 0x7a8aa0, 0xc8a8a0, 0x9aaa8a],
 };
-const CIV_PANTS = [0x24262c, 0x3a4458, 0x4a4036, 0x2e3a52, 0x5a5650, 0x1c1d20, 0x625c50];
+const CIV_PANTS = [0x2e3a52, 0x3a4a66, 0x4a5a78, 0x8a7e66, 0x5a5650, 0x2a2b2e, 0x7a7466, 0xa89c84];
 const SHOES = [0xd8d8d4, 0x2a2a2a, 0x5a4636, 0x1c1c1e, 0x6a5a48];
 // enemy unit mix for the current mission (weights): regular army, SF (blue / brown), officers
 let ENEMY_MIX = { kpa: 1 };
@@ -234,6 +235,31 @@ export function lookKey(faction, variant, weapon, hat) {
     return 'kpa';
   }
   return LOOKS[faction] ? faction : 'rok';
+}
+// headwear and face cover: most faces are partly covered (cap brim, hood, mask, scarf/gaiter), so the face never
+// has to carry a close look. Glasses are not used.
+// civilians must read as ordinary people, not as men hiding: light masks only, caps and beanies in everyday colours,
+// most heads bare. Dark gaiters / balaclava looks are kept for armed men.
+const MASK_COLS = [0xe6e6e2, 0xe6e6e2, 0xe6e6e2, 0xd2d4d8, 0xb8bcc4];
+const CAP_COLS = [0xc8c2b4, 0x8a9cb2, 0x5a6a80, 0xa89a7e, 0x6e7a62, 0xb03a34, 0xe0ddd6];
+const BEANIE_COLS = [0x9a8e7a, 0x6a7a8c, 0xb0a48c, 0x7a5a4a, 0x8a8a84, 0x4e6a6e];
+const shadeHex = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
+export function headwearFor(look, variant, hat, sex) {
+  const h1 = hash(variant * 41 + 9), h2 = hash(variant * 43 + 1), h3 = hash(variant * 47 + 13);
+  const out = { top: null, face: null, topCol: CAP_COLS[Math.floor(h3 * CAP_COLS.length)], faceCol: MASK_COLS[Math.floor(hash(variant * 53 + 2) * MASK_COLS.length)] };
+  if (look === 'nadia') { out.top = 'cap'; out.topCol = 0x23251f; return out; }
+  if (look === 'maya') return out;
+  if (look === 'civ' && hat === 'none') {
+    const lk = lookFor(look, variant);
+    if (h1 < 0.14) out.top = 'cap';
+    if (h2 < 0.24) out.face = 'mask';
+    return out;
+  }
+  if ((look === 'pmc' || look === 'merc') && (hat === 'none' || hat === 'headset')) {
+    if (h1 < 0.5) { out.top = 'cap'; out.topCol = look === 'pmc' ? 0x22252a : CAP_COLS[Math.floor(h3 * CAP_COLS.length)]; }
+    if (h2 < 0.55) { out.face = 'gaiter'; out.faceCol = look === 'pmc' ? 0x1a1b1d : [0x3a3428, 0x5a2a2a, 0x2a2c30][Math.floor(h3 * 3)]; }
+  }
+  return out;
 }
 const CIV_CACHE = new Map();
 export function lookFor(key, variant) {
@@ -333,6 +359,7 @@ export function maskMaterial(kind, key) {
   if (LIB.mats.has(mkey)) return LIB.mats.get(mkey);
   const knit = pbr('fabric', { repeat: [1, 1], key: 'knit' }).normalMap.clone(); knit.repeat.set(30, 30); knit.needsUpdate = true;
   let map = null, color = 0x121315;
+  if (typeof kind === 'number') color = kind;   // a plain colour (civilian scarf, contractor's gaiter, face mask)
   if (kind === 'camo') { const lk = lookFor(key, 0); map = pbr(lk.cloth, { repeat: [1, 1], key: `cloth_${lk.cloth}` }).map.clone(); map.repeat.set(5, 5); map.needsUpdate = true; color = 0xffffff; }
   const m = new THREE.MeshStandardMaterial({ color, map, normalMap: knit, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.97, side: THREE.DoubleSide });
   LIB.mats.set(mkey, m);
@@ -429,7 +456,8 @@ function glasses(P, M, lensMat, y, faceZ) {
 // returns [{ bone, geometry, material }] (geometry in the bone's local space)
 export function gearFor(kind, key, hat, variant, sex = 'm') {
   const lk0 = lookFor(key, variant); const casual = lk0.fit === 'casual' && kind !== 'soldier';
-  const gkey = `${kind}|${key}|${hat}|${variant % 6}|${sex}` + (casual ? `|${lk0.outfit}|${lk0.top}|${lk0.pants}` : '');
+  const hw = headwearFor(key, variant, hat, sex);
+  const gkey = `${kind}|${key}|${hat}|${variant % 6}|${sex}` + (casual ? `|${lk0.outfit}|${lk0.top}|${lk0.pants}` : '') + `|${hw.top}|${hw.topCol}|${hw.face === 'mask' ? hw.faceCol : ''}`;
   if (LIB.gear.has(gkey)) return LIB.gear.get(gkey);
   const R = LIB[sex].rest, M = gearMats(key);
   const parts = []; const P = (bone, mat, geo) => parts.push({ bone, mat, geo });
@@ -478,7 +506,7 @@ export function gearFor(kind, key, hat, variant, sex = 'm') {
     P('Head', M.cap, T(cyl(0.118, 0.124, 0.08, 18), hc.x, hc.y + 0.06, hc.z - 0.005));
     P('Head', M.cap, T(roundedBox(0.16, 0.012, 0.1, 0.004), hc.x, hc.y + 0.03, hc.z + 0.11));
   } else if (hat === 'headset') {
-    P('Head', M.dark, T(new THREE.TorusGeometry(0.12, 0.01, 4, 18, Math.PI), hc.x, hc.y + 0.01, hc.z));
+    if (!hw.top) P('Head', M.dark, T(new THREE.TorusGeometry(0.12, 0.01, 4, 18, Math.PI), hc.x, hc.y + 0.01, hc.z));
     for (const sx of [-1, 1]) P('Head', M.dark, T(cyl(0.038, 0.038, 0.032, 12), hc.x + sx * 0.112, hc.y - 0.02, hc.z, 0, 0, Math.PI / 2));
   }
   // ---- body ----
@@ -533,7 +561,9 @@ export function gearFor(kind, key, hat, variant, sex = 'm') {
   } else if (kind === 'civ' && variant % 4 === 2) {
     P('spine_03', M.pouch, T(roundedBox(0.26, 0.32, 0.12, 0.04), 0, chest.y - 0.03, chest.z - 0.2));
   }
-  if (casual) outfitParts(P, lk0, sex, R);
+  if (casual) outfitParts(P, lk0, sex, R, hw.top === 'hood');
+  if (hw.top) headwearParts(P, hw, sex, R, lk0);
+  if (hw.face === 'mask') faceMaskParts(P, hw, sex, R);
   for (const sd of ['l', 'r']) P(`foot_${sd}`, M.sole, T(roundedBox(0.1, 0.035, 0.27, 0.012), R[`foot_${sd}`].x, 0.018, (R[`foot_${sd}`].z + R[`ball_${sd}`].z) / 2 + 0.02));
   // bake to bone-local space, merged per bone × material
   const groups = new Map();
@@ -567,10 +597,45 @@ function frontLine(secFn, x, y0, y1, out, tube, n = 8) {
   const pts = []; for (let i = 0; i <= n; i++) { const y = y0 + (y1 - y0) * i / n; const s = secFn(y); if (s) pts.push(new THREE.Vector3(x, y, s.front + out)); }
   return pts.length > 1 ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, tube, 5, false) : null;
 }
-function outfitParts(P, lk, sex, R) {
+function faceMaskParts(P, hw, sex, R) {
+  // pleated / KF94 face mask: a smooth shell over nose, mouth and chin, ear loops to behind the ears
+  const L = LIB[sex], ey = L.eyeY; const ms = L.sec.neck(ey - 0.07) || { cx: 0, cz: R.Head.z + 0.02, rx: 0.06, rz: 0.085 };
+  const m = GM['_mask' + hw.faceCol] ||= new THREE.MeshStandardMaterial({ color: hw.faceCol, roughness: 0.95, side: THREE.DoubleSide }); const rx = ms.rx + 0.011, rz = ms.rz + 0.012;
+  P('Head', m, new THREE.SphereGeometry(1, 20, 10, Math.PI * 0.5 - Math.PI * 0.34, Math.PI * 0.68, Math.PI * 0.3, Math.PI * 0.46).scale(rx, 0.072, rz).translate(ms.cx, ey - 0.072, ms.cz));
+  for (const sx of [-1, 1]) {
+    const a = Math.PI * 0.5 - sx * Math.PI * 0.34, x = ms.cx - Math.cos(a) * rx * 0.98, z = ms.cz + Math.sin(a) * rz * 0.98;
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(x, ey - 0.04, z), new THREE.Vector3(ms.cx - sx * (rx + 0.004), ey - 0.03, ms.cz - rz * 0.35), new THREE.Vector3(x, ey - 0.105, z)]);
+    P('Head', m, new THREE.TubeGeometry(curve, 8, 0.0025, 4, false));
+  }
+}
+function headwearParts(P, hw, sex, R, lk) {
+  const L = LIB[sex], ey = L.eyeY; const hs = L.sec.neck(ey + 0.05) || { cx: 0, cz: R.Head.z + 0.01, rx: 0.078, rz: 0.098, front: R.Head.z + 0.11, back: R.Head.z - 0.09 };
+  const col = clothMat(hw.topCol, true);
+  if (hw.top === 'cap') {
+    // baseball cap: crown sitting just above the brows, a curved brim pulled down a little, the top button
+    const y0 = ey + 0.04, rx = hs.rx + 0.016, rz = hs.rz + 0.014;
+    P('Head', col, new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(rx, 0.112, rz).rotateX(0.1).translate(hs.cx, y0, hs.cz));
+    P('Head', clothMat(shadeHex(hw.topCol, 0.85)), ellipseTube({ cx: hs.cx, cz: hs.cz, rx, rz }, y0 + 0.004, 0, 0.006, 32));
+    const brim = new THREE.CylinderGeometry(0.11, 0.11, 0.008, 20, 1, false, -Math.PI * 0.42, Math.PI * 0.84).scale(0.82, 1, 0.78);
+    brim.rotateX(0.24).translate(hs.cx, y0 + 0.006, hs.front - 0.03);
+    P('Head', col, brim);
+    P('Head', col, T(sphere(0.008), hs.cx, y0 + 0.11, hs.cz - 0.01));
+    if (sex === 'f') P('Head', std(0x1a1410, 0.8), T(new THREE.CapsuleGeometry(0.022, 0.12, 4, 8), hs.cx, ey - 0.03, hs.back - 0.015, -0.35, 0, 0));   // ponytail out of the back
+  } else if (hw.top === 'beanie') {
+    // knit beanie: a dome to the tops of the ears with a folded cuff
+    const y0 = ey + 0.025, rx = hs.rx + 0.018, rz = hs.rz + 0.016;
+    P('Head', col, new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(rx, 0.13, rz).translate(hs.cx, y0, hs.cz - 0.004));
+    P('Head', clothMat(shadeHex(hw.topCol, 0.88), true), new THREE.CylinderGeometry(1, 1.02, 0.045, 28, 1, true).scale(rx + 0.004, 1, rz + 0.004).translate(hs.cx, y0 + 0.014, hs.cz - 0.004));
+  } else if (hw.top === 'hood') {
+    // the hoodie's hood up: a deep cowl open at the face, over the head and down to the shoulders
+    const hood = new THREE.SphereGeometry(1, 28, 14, Math.PI * 0.5 + Math.PI * 0.24, Math.PI * 1.52, 0, Math.PI * 0.72).scale(hs.rx + 0.04, 0.17, hs.rz + 0.045).translate(hs.cx, ey + 0.01, hs.cz - 0.012);
+    P('Head', clothMat(lk.top, true), hood);
+  }
+}
+function outfitParts(P, lk, sex, R, hoodUp = false) {
   const L = LIB[sex], S = L.sec, hemY = L.hemY + 0.015, neckY = R.neck_01.y - 0.015;
   const o = lk.outfit, topM = clothMat(lk.top), trimM = clothMat(shade(lk.top, 0.78)), pantsM = clothMat(shade(lk.pants, 0.85));
-  const metal = GM._zip ||= std(0x2a2b2d, 0.4, 0.6), button = GM._btn ||= std(0x1e1c1a, 0.5, 0.1);
+  const metal = clothMat(shade(lk.top, 0.72)), button = GM._btn ||= std(0x4a4440, 0.5, 0.1);
   const topSec = o === 'tee' ? S.tee : S.top;
   const neck = S.neck(neckY) || { cx: 0, cz: R.neck_01.z, rx: 0.055, rz: 0.055, front: R.neck_01.z + 0.055, back: R.neck_01.z - 0.055 };
   const hem = topSec(hemY);
@@ -594,7 +659,7 @@ function outfitParts(P, lk, sex, R) {
   } else if (o === 'hoodie') {
     // the hood lying on the shoulders behind the neck, drawstrings, the front pocket
     const back = (S.top(neckY - 0.05) || neck).back;
-    P('spine_03', topM, T(sphere(0.135, 1, 0.62, 0.58, 18, 10), neck.cx, neckY - 0.02, back - 0.035));
+    if (!hoodUp) P('spine_03', topM, T(sphere(0.135, 1, 0.62, 0.58, 18, 10), neck.cx, neckY - 0.02, back - 0.035));
     P('spine_03', trimM, ellipseTube(neck, neckY - 0.02, 0.022, 0.016, 28));
     for (const sx of [-1, 1]) { const d = frontLine((y) => topSec(y), sx * 0.035, neckY - 0.17, neckY - 0.04, 0.008, 0.004, 4); if (d) P('spine_03', clothMat(0xd8d4cc), d); }
     const py = hemY + 0.075, ps = topSec(py); if (ps) P('spine_03', topM, T(roundedBox(0.26, 0.13, 0.016, 0.01), 0, py, ps.front + 0.002));
