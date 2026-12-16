@@ -346,11 +346,19 @@ export class CorrinHead {
     };
     flight(-36, -30.2, L.y, -22, 40.2, 41.4);
     const lnd = (x0, x1, y, z0, z1) => { stepsG.push(boxM(x1 - x0, 0.08, z1 - z0).translate((x0 + x1) / 2, y - 0.04, (z0 + z1) / 2)); w.addBox(V(x0, y - 0.3, z0), V(x1, y, z1), { surface: 'metal' }); };
-    lnd(-30.2, -28.4, -22, 40.2, 42.8);
+    // the turn landing: flat across both lanes east of where the second flight starts (x -28.4), so you can step across
+    lnd(-30.2, -27.0, -22, 40.2, 42.8);
+    { const ly = -22, rl = [];
+      for (const y of [0.55, 1.05]) { rl.push(new THREE.BoxGeometry(0.05, 0.05, 2.6).translate(-27.0, ly + y, 41.5)); rl.push(new THREE.BoxGeometry(1.4, 0.05, 0.05).translate(-27.7, ly + y, 42.8)); }
+      for (const [x, z] of [[-27.0, 40.25], [-27.0, 41.5], [-27.0, 42.8], [-28.4, 42.8]]) rl.push(new THREE.BoxGeometry(0.05, 1.07, 0.05).translate(x, ly + 0.535, z));
+      railG.push(...rl);
+      // two struts from wall plates under the landing
+      const za = 40.15, ya = ly - 2.4, zb = 42.6, yb = ly - 0.1, len = Math.hypot(zb - za, yb - ya);
+      for (const x of [-29.9, -27.3]) { const st = new THREE.BoxGeometry(0.16, 0.16, len); st.rotateX(-Math.atan2(yb - ya, zb - za)); st.translate(x, (ya + yb) / 2, (za + zb) / 2); stepsG.push(st); stepsG.push(new THREE.BoxGeometry(0.3, 0.4, 0.05).translate(x, ya, 40.05)); } }
     flight(-28.4, -34.4, -22, P.y, 41.6, 42.8);
     w.addBox(V(-35.6, L.y, 41.45), V(-30.2, -17, 41.55), { walkable: false, cover: false });          // rail between the lanes
-    w.addBox(V(-36, L.y, 42.9), V(-28.4, -15, 43.0), { walkable: false, cover: false });             // outer rail
-    w.addBox(V(-28.4, L.y, 40.2), V(-28.3, -15, 43.0), { walkable: false, cover: false });
+    w.addBox(V(-36, L.y, 42.9), V(-27.0, -15, 43.0), { walkable: false, cover: false });             // outer rail
+    w.addBox(V(-27.0, -22, 40.2), V(-26.9, -20.9, 43.0), { walkable: false, cover: false });           // landing end rail
     // the upper flights to the top (Nadia's way; a chained gate at their foot keeps Daniel to the pump house)
     for (let k = 0; k < 4; k++) { const y0 = P.y + k * 4.5, y1 = y0 + 4.5; const xa = k % 2 ? -26 : -32, xb = k % 2 ? -32 : -26; const za = k % 2 ? 41.6 : 40.2; const n = Math.round(4.5 / 0.2), run = (xb - xa) / n, rise = 4.5 / n; for (let i = 0; i < n; i++) stepsG.push(new THREE.BoxGeometry(Math.abs(run) + 0.02, 0.05, 1.2).translate(xa + run * (i + 0.5), y0 + rise * (i + 1) - 0.025, za + 0.6)); const sl = Math.hypot(xb - xa, 4.5), sa = Math.atan2(4.5, xb - xa); for (const zz of [za - 0.025, za + 1.225]) { stepsG.push(new THREE.BoxGeometry(sl, 0.22, 0.05).rotateZ(sa).translate((xa + xb) / 2, (y0 + y1) / 2 + 0.06, zz)); railG.push(new THREE.CylinderGeometry(0.025, 0.025, sl, 5).rotateZ(Math.PI / 2 + sa).translate((xa + xb) / 2, (y0 + y1) / 2 + 1.0, zz)); } stepsG.push(boxM(1.8, 0.08, 2.6).translate(k % 2 ? -32.9 : -25.1, y1, 41.5)); }
     w.addBox(V(-33.6, P.y, 40.1), V(-33.4, P.y + 2.2, 41.5), { walkable: false });
