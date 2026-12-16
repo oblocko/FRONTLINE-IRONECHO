@@ -360,7 +360,10 @@ export class CorrinHead {
     scene.add(new THREE.Mesh(mergeGeometries(railG.map((q) => q.toNonIndexed())), M.yellow));
     // the pump-house platform on steel brackets, and the pump house built into the rock
     props.box(V(P.x1 - P.x0, 0.4, P.z1 - P.z0), V((P.x0 + P.x1) / 2, P.y - 0.2, (P.z0 + P.z1) / 2), M.concDark, { surface: 'concrete' });
-    for (const x of [-45.5, -40, -35]) { const br = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 7.5), M.rust); br.position.set(x, P.y - 2.8, 43.2); br.rotation.x = -0.75; scene.add(br); }
+    // struts from a wall plate (above head height over the ledge and the stair) up to the platform's outer edge
+    { const za = 40.15, ya = P.y - 3.3, zb = 44.6, yb = P.y - 0.4, len = Math.hypot(zb - za, yb - ya);
+      for (const x of [-45.5, -40, -35.2]) { const br = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, len), M.rust); br.position.set(x, (ya + yb) / 2, (za + zb) / 2); br.rotation.x = -Math.atan2(yb - ya, zb - za); scene.add(br);
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.06), M.rust); plate.position.set(x, ya, 40.03); scene.add(plate); } }
     w.addBox(V(P.x0, P.y, P.z1 - 0.1), V(P.x1, P.y + 1.1, P.z1), { walkable: false, cover: false });
     w.addBox(V(P.x0, P.y, P.z0), V(P.x0 + 0.1, P.y + 1.1, P.z1), { walkable: false, cover: false });
     w.addBox(V(P.x1 - 0.1, P.y, 43.0), V(P.x1, P.y + 1.1, P.z1), { walkable: false, cover: false });

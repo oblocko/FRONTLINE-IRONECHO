@@ -305,7 +305,8 @@ export const SEGMENTS = [
         if (gustT <= 1.4 && gustT + dt > 1.4) { game.ui.hint('<b>돌풍!</b>', 1.4); game.audio.startWind?.(0.34); }
         if (gustT <= 0 && gust <= 0) { gust = 2.2; }
         if (gust > 0) {
-          gust -= dt; const push = (p.crouching ? 0.16 : gustN === 0 ? 0.3 : 1.25) * dt;   // the first gust only shoves: it teaches game.world.moveCylinder(p.position, V(push * 0.15, 0, push), p.radius, 1.75, 0.45); p.addShake?.(0.02);
+          gust -= dt; const push = (p.crouching ? 0.16 : gustN === 0 ? 0.3 : 1.25) * dt;   // the first gust only shoves: it teaches
+          game.world.moveCylinder(p.position, V(push * 0.15, 0, push), p.radius, 1.75, 0.45); p.addShake?.(0.02);
           if (Math.random() < dt * 6) game.effects.smoke.spawn({ x: p.position.x + rand(-3, 3), y: L.y - 2, z: 43, vx: 1, vy: 3, vz: -4, size: 1, endSize: 3.5, life: 1.2, alpha: 0.35, r: 0.85, g: 0.88, b: 0.9, drag: 0.5 });
           if (gust <= 0) { gustT = rand(6, 10); game.audio.startWind?.(0.16); if (gustN++ === 0) game.ui.hint(`다음 돌풍은 더 세다 — ${k(game, 'crouch')} 앉아서 벽 쪽에 붙어라`, 5); }
         }
