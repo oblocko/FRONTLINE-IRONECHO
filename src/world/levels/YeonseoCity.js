@@ -175,11 +175,12 @@ export class YeonseoCity {
     for (const z of [D0, D1]) box(0.16, 2.5, 0.16, px, 1.25, z, pbr('metal', { color: 0x9aa0a6, key: 'psd' }), { surface: 'metal' });
     // the two sliding panels pushed open behind the fixed glass
     for (const [z, s2] of [[D0 - 0.75, -1], [D1 + 0.75, 1]]) { const pnl = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.2), psd); pnl.rotation.y = Math.PI / 2; pnl.position.set(px - 0.12, 1.1, z); scene.add(pnl); }
-    const doorSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.18), new THREE.MeshBasicMaterial({ color: 0x40d070, toneMapped: false })); doorSign.position.set(px - 0.06, 2.42, (D0 + D1) / 2); doorSign.rotation.y = -Math.PI / 2; scene.add(doorSign);
+    const doorSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.18), new THREE.MeshBasicMaterial({ color: 0x40d070, toneMapped: false })); doorSign.position.set(px - 0.081, 2.42, (D0 + D1) / 2); doorSign.rotation.y = -Math.PI / 2; scene.add(doorSign);
+    const hdr = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, D1 - D0), new THREE.MeshStandardMaterial({ color: 0x3a3e42, roughness: 0.6, metalness: 0.4 })); hdr.position.set(px, 2.42, (D0 + D1) / 2); scene.add(hdr);   // door header between the two posts
     // emergency gangway plank laid from the platform edge across the pit to the car door
     const plank = pbr('metal', { color: 0x8a7a52, key: 'gangway' });
     box(362.4 - (S.pit[0] - 1.0), 0.1, 1.6, (S.pit[0] - 1.0 + 362.4) / 2, -0.05, 3, plank, { surface: 'metal' });
-    for (const s2 of [-1, 1]) box(362.4 - S.pit[0], 0.06, 0.06, (S.pit[0] + 362.4) / 2, 0.9, 3 + s2 * 0.8, pbr('metal', { color: 0xc8a020, key: 'rail' }), { surface: 'metal', collide: false });
+    for (const s2 of [-1, 1]) { box(362.4 - S.pit[0], 0.06, 0.06, (S.pit[0] + 362.4) / 2, 0.9, 3 + s2 * 0.8, pbr('metal', { color: 0xc8a020, key: 'rail' }), { surface: 'metal', collide: false }); for (const rx of [S.pit[0] + 0.05, (S.pit[0] + 362.4) / 2, 362.35]) box(0.05, 0.9, 0.05, rx, 0.45, 3 + s2 * 0.8, pbr('metal', { color: 0xc8a020, key: 'rail' }), { surface: 'metal', collide: false }); }
     for (const s2 of [-1, 1]) w.addBox(V(S.pit[0], 0, 3 + s2 * 0.8 - 0.05), V(362.4, 1.0, 3 + s2 * 0.8 + 0.05), { surface: 'metal', walkable: false, cover: false }).passBullets = true;
     // stopped train in the pit
     this.train = new THREE.Group(); scene.add(this.train);
@@ -195,7 +196,7 @@ export class YeonseoCity {
     this.emergency = [];
     for (const [x, z] of [[315, -30], [315, 30], [346, 0]]) { const l = new THREE.PointLight(0xff3a20, 9, 26, 2); l.position.set(x, H - 0.4, z); scene.add(l); this.emergency.push(l); }
     const exitTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#0a8a3a'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#fff'; x.font = 'bold 40px sans-serif'; x.fillText('비상구 EXIT', 18, 62); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    for (const [x, z, r] of [[300.3, 0, Math.PI / 2], [333.7, -23, -Math.PI / 2], [333.7, 23, -Math.PI / 2]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.5), new THREE.MeshBasicMaterial({ map: exitTex, toneMapped: false })); s.position.set(x, 3.4, z); s.rotation.y = r; scene.add(s); }
+    for (const [x, z, r] of [[300.3, 0, Math.PI / 2], [333.7, -23, -Math.PI / 2], [333.7, 23, -Math.PI / 2]]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.5), new THREE.MeshBasicMaterial({ map: exitTex, toneMapped: false })); s.position.set(x, 3.4, z); s.rotation.y = r; scene.add(s); if (x > 301) { const back = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.56, 1.46), new THREE.MeshStandardMaterial({ color: 0xd8d8d4, roughness: 0.6 })); back.position.set(x + 0.031, 3.4, z); scene.add(back); for (const dz of [-0.55, 0.55]) { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, H - 3.68, 5), back.material); rod.position.set(x + 0.031, (H + 3.68) / 2, z + dz); scene.add(rod); } } }
     // debris, benches, the power room charge site
     p.crate(326, -36); p.crate(327, -34.8, 0.8); this.game.propLib?.place('utility_box_02', 352.5, -40, { rotQ: 1 }); this.game.propLib?.place('metal_trash_can', 330, 8, { scale: 0.55 });
     for (let z = -30; z <= 30; z += 15) box(2.4, 0.45, 0.6, 342, 0.22, z, pbr('metal', { color: 0x6a7076, key: 'bench' }), { surface: 'metal' });

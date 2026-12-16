@@ -197,6 +197,7 @@ export class CityKit {
     const back = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.2), glass); back.position.set(0, 1.4, -0.85); g.add(back);
     for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.6, 0.08), m); p.position.set(s * 1.95, 1.3, -0.85); g.add(p); }
     const bench = new THREE.Mesh(new THREE.BoxGeometry(3, 0.08, 0.45), m); bench.position.set(0, 0.5, -0.5); g.add(bench);
+    for (const s of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.32), m); leg.position.set(s * 1.3, 0.23, -0.52); g.add(leg); }
     this.scene.add(g);
   }
 
@@ -230,7 +231,7 @@ export class CityKit {
     for (let i = 0; i < 8; i++) { const st = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.18, 0.6), step); st.position.set(0, -0.09 - i * 0.18, 2.4 - i * 0.6); g.add(st); }
     const hole = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 6), new THREE.MeshBasicMaterial({ color: 0x050505 })); hole.rotation.x = -Math.PI / 2; hole.position.set(0, -1.5, -0.6); g.add(hole);
     const sign = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.5, 0.1), new THREE.MeshBasicMaterial({ map: signTexture(label, 'YEONSEO STN · EXIT 3', '#2a5aa8'), toneMapped: false }));
-    sign.position.set(0, 3.25, 3); g.add(sign);
+    sign.position.set(0, 3.225, 2.95); g.add(sign);   // standing on the front edge of the canopy
     this.scene.add(g);
     for (const s of [-1, 1]) { const off = new THREE.Vector3(s * 1.65, 0, 0).applyAxisAngle(V(0, 1, 0), rotY); this.world.addBoxCentered(V(x + off.x, 0.55, z + off.z), Math.abs(Math.sin(rotY)) > 0.5 ? V(6, 1.1, 0.15) : V(0.15, 1.1, 6), { surface: 'concrete' }); }
     return g;
