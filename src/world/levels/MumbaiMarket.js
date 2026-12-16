@@ -130,7 +130,7 @@ export class MumbaiMarket {
 
   atmosphere() {
     const g = this.game, scene = g.renderer.scene;
-    scene.fog = new THREE.FogExp2(0x1c1a22, 0.018);
+    scene.fog = new THREE.FogExp2(0x1c1a22, 0.0105);
     scene.environment = g.renderer.envMap; scene.environmentIntensity = 0.3;
     this.sky = new Sky(scene, { zenith: 0x07080e, horizon: 0x3a2a2a, stars: 0.1, sunDir: [-0.3, 0.35, 0.8], sunColor: 0x9a8a7a, sunSize: 0.9999 });
     this.hemi = new THREE.HemisphereLight(0x6a6070, 0x2a2018, 0.7); scene.add(this.hemi);

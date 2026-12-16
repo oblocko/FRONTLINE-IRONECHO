@@ -39,7 +39,7 @@ export class YeonseoCity {
 
   atmosphere() {
     const g = this.game, scene = g.renderer.scene;
-    scene.fog = new THREE.FogExp2(0x8c8a84, 0.0105);
+    scene.fog = new THREE.FogExp2(0x8c8a84, 0.0058);   // half-hidden at ~140 m (was ~80 m: the streets closed in like a dream)
     scene.environment = g.renderer.envMap; scene.environmentIntensity = 0.45;
     this.sky = new Sky(scene, { zenith: 0x6d747c, horizon: 0xa9a49a, stars: 0, sunDir: [-0.3, 0.45, 0.6], sunColor: 0xd8d0c0, sunSize: 0.9996 });
     this.hemi = new THREE.HemisphereLight(0xb4b8bc, 0x5a554c, 1.25); scene.add(this.hemi);

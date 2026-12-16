@@ -130,7 +130,7 @@ export class Renderer {
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform sampler2D tDiffuse; uniform float maxL; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); float m = max(c.r, max(c.g, c.b)); if (!(m < 1e6)) c.rgb = vec3(0.0); else if (m > maxL) c.rgb *= maxL / m; gl_FragColor = c; }' });
     this.composer.addPass(this.clampPass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.6, 0.85);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.9);
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     this.composer.addPass(this.grade);
@@ -178,7 +178,7 @@ export class Renderer {
     const u = this.grade.uniforms;
     u.time.value = time; u.damage.value = this.fx.damage; u.flash.value = this.fx.flash; u.desat.value = this.fx.desat;
     u.letterbox.value = this.fx.letterbox; u.aberration.value = this.fx.aberration; u.blur.value = this.fx.blur;
-    u.grain.value = this.postEnabled ? 0.045 : 0; u.vignette.value = this.postEnabled ? 0.38 : 0.2;
+    u.grain.value = this.postEnabled ? 0.014 : 0; u.vignette.value = this.postEnabled ? 0.24 : 0.14;   // light grain and vignette: heavier read as a dream filter
     this.fx.flash = Math.max(0, this.fx.flash - dt * 2.5);
     this.fx.aberration = Math.max(0, this.fx.aberration - dt * 1.5);
     this.fx.blur = Math.max(0, this.fx.blur - dt * 0.6);

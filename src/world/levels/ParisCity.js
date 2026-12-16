@@ -230,7 +230,7 @@ export class ParisCity {
   // ---------------- atmosphere ----------------
   atmosphere() {
     const g = this.game, scene = g.renderer.scene;
-    this.fogOut = new THREE.FogExp2(0x1a1f27, 0.021);
+    this.fogOut = new THREE.FogExp2(0x1a1f27, 0.012);
     scene.fog = this.fogOut;
     scene.environment = g.renderer.envMap; scene.environmentIntensity = 0.32;
     this.sky = new Sky(scene, { zenith: 0x080b12, horizon: 0x2a2a33, stars: 0, sunDir: [0.2, 0.4, -0.8], sunColor: 0x8a8a9a, sunSize: 0.9999 });

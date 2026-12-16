@@ -195,7 +195,7 @@ export class GopSector {
 
   buildAtmosphere() {
     const g = this.game, scene = g.renderer.scene;
-    scene.fog = new THREE.FogExp2(0x161c25, 0.011);
+    scene.fog = new THREE.FogExp2(0x161c25, 0.0068);
     scene.environment = this.game.renderer.envMap; scene.environmentIntensity = 0.22;
     this.sky = new Sky(scene, { zenith: 0x050912, horizon: 0x252d3a, stars: 0.75, sunDir: [0.35, 0.3, -0.85], sunColor: 0xc8d6ff, sunSize: 0.99975 });
     this.sky.uniforms.glowDir.value.set(0.1, 0, -1);

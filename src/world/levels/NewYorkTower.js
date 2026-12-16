@@ -195,7 +195,7 @@ export class NewYorkTower {
 
   atmosphere() {
     const g = this.game, scene = g.renderer.scene;
-    this.fogStreet = new THREE.FogExp2(0x4a5260, 0.0062);
+    this.fogStreet = new THREE.FogExp2(0x4a5260, 0.0045);
     this.fogHigh = new THREE.FogExp2(0x505a68, 0.0032);
     this.fogUnder = new THREE.FogExp2(0x0c0b0a, 0.035);
     scene.fog = this.fogStreet;
