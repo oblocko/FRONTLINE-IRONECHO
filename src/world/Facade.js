@@ -16,6 +16,8 @@ const box = (sx, sy, sz, x, y, z) => { const g = new THREE.BoxGeometry(sx, sy, s
 const merge = (gs) => mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g)));
 // a flat panel facing +z (uses the rail texture: balusters drawn with alpha)
 const panel = (w, h, x, y, z) => new THREE.PlaneGeometry(w, h).translate(x, y, z);
+// a solid piece in the rail material: every uv on a baluster stripe of the rail texture, so alphaTest keeps it whole
+const solid = (g) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 6.5 / 256, 0.5); return g; };
 // a window opening's surround: jambs + head + sill seat, `t` wide, `d` deep, around a w x h hole
 const surround = (w, h, t, d) => [box(t, h + 2 * t, d, -(w + t) / 2, 0, d / 2), box(t, h + 2 * t, d, (w + t) / 2, 0, d / 2), box(w, t, d, 0, (h + t) / 2, d / 2), box(w, t, d, 0, -(h + t) / 2, d / 2)];
 // a frame with `cols` x `rows` panes: outer bars + mullions + transoms, bar width b, depth d at z0
@@ -36,7 +38,9 @@ const STYLES = {
       frame: { geo: merge([...frame(S.w / 2 + 0.03, S.h, 0.05, 0.05, 0.035, 1, 1).map((g) => g.translate(-S.w / 4, 0, 0)), ...frame(S.w / 2 + 0.03, S.h, 0.05, 0.05, 0.075, 1, 1).map((g) => g.translate(S.w / 4, 0, 0))]), mat: 'alu' },
       glass: { geo: windowPlane(0.03), mat: 'glass', scale: [S.w, S.h] },
       // a guard rail in front of the lower half (on the balcony-type blocks)
-      guard: { geo: merge([box(S.w + 0.1, 0.04, 0.04, 0, -S.h / 2 + 0.85, 0.2), panel(S.w + 0.1, 0.8, 0, -S.h / 2 + 0.45, 0.2)]), mat: 'rail' },
+      guard: { geo: merge([solid(box(S.w + 0.1, 0.04, 0.04, 0, -S.h / 2 + 0.85, 0.2)), panel(S.w + 0.1, 0.8, 0, -S.h / 2 + 0.45, 0.2),
+        // end posts, each held to the window reveal by two short brackets (the rail stands 5 cm proud of the jambs)
+        ...[-1, 1].flatMap((sd) => [solid(box(0.04, 0.84, 0.04, sd * (S.w / 2 + 0.03), -S.h / 2 + 0.45, 0.2)), ...[0.12, 0.8].map((yy) => solid(box(0.03, 0.03, 0.1, sd * (S.w / 2 + 0.03), -S.h / 2 + yy, 0.135)))])]), mat: 'rail' },
       // outdoor AC unit on a bracket under the window
       ac: { geo: merge([box(0.8, 0.55, 0.3, 0.3, -S.h / 2 - 0.62, 0.3), box(0.04, 0.04, 0.42, -0.05, -S.h / 2 - 0.91, 0.21), box(0.04, 0.04, 0.42, 0.65, -S.h / 2 - 0.91, 0.21)]), mat: 'acbox' },
       acgrille: { geo: new THREE.CircleGeometry(0.2, 14).translate(0.42, -S.h / 2 - 0.62, 0.452), mat: 'dark' },
