@@ -64,7 +64,9 @@ export class ModelActor {
     // garments: real cloth shells (long or short sleeves), balaclava / neck gaiter
     const lk = lookFor(look, variant); const shells = {}; this.model.traverse((o) => { if (o.name?.startsWith('shell_')) shells[o.name.slice(6)] = o; });
     const sleeve = (lk.sleeve ?? 1) ? 'long' : 'short';
-    if (shells[sleeve]) { shells[sleeve].visible = true; shells[sleeve].material = garmentMaterial(look, variant); }
+    // everyday / field clothes: a top shell and a trouser shell; uniforms: one fitted shell
+    const wear = lk.fit === 'casual' ? [sleeve === 'long' ? 'casualTop' : 'casualTee', 'casualPants'] : lk.fit === 'tactical' ? ['uniTop', 'tacPants'] : [sleeve];
+    wear.forEach((nm, k) => { const sh = shells[nm]; if (!sh) return; sh.visible = true; sh.material = garmentMaterial(look, variant, wear.length > 1 ? k + 1 : 0); });
     // the body's own brow cards: their texture lost its alpha in the JPEG pack → solid dark brows
     this.model.traverse((o) => { if (o.isSkinnedMesh && /hair/i.test(o.material?.name || '') && !o.userData.browFixed) { o.material = o.material.clone(); o.material.map = null; o.material.alphaMap = null; o.material.transparent = false; o.material.color.setHex(0x1c150f); o.material.roughness = 0.95; o.userData.browFixed = true; } });
     if (lk.mask && shells.mask) { shells.mask.visible = true; shells.mask.material = maskMaterial(lk.mask, look); this.model.traverse((o) => { if (o.isSkinnedMesh && /hair/i.test(o.material?.name || '')) o.visible = false; }); }
@@ -103,7 +105,8 @@ export class ModelActor {
       this.eyeR = E.r;
     }
     if (hat === 'none' || hat === 'headset') {
-      const pick = sex === 'f' ? ['hair_long', 'hair_buns', 'hair_buzzedfemale'][variant % 3] : ['hair_simpleparted', 'hair_buzzed', 'hair_simpleparted'][variant % 3];
+      // no twin buns: they read as a costume, not as the women of these streets / this unit
+      const pick = sex === 'f' ? (look === 'nadia' || look === 'maya' ? 'hair_long' : ['hair_long', 'hair_buzzedfemale', 'hair_long'][variant % 3]) : ['hair_simpleparted', 'hair_buzzed', 'hair_simpleparted'][variant % 3];
       addHair(pick, HAIRC[variant % HAIRC.length]);
       if (sex === 'm' && civ && variant % 5 === 3) addHair('hair_beard', HAIRC[variant % HAIRC.length]);
     } else if (look === 'us' && sex === 'm' && variant % 5 === 4) { addHair('hair_beard', HAIRC[variant % HAIRC.length]);

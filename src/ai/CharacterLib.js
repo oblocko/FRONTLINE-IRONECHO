@@ -117,6 +117,14 @@ function prepBody(gltf) {
     mask: buildShell(g, (i) => { const w = W(i); if (w.skin < 0.5) return false; const y = pos.getY(i), z = pos.getZ(i); return !(y > eyeY - 0.019 && y < eyeY + 0.016 && z > headZ + 0.03); }, () => 0.007, 6),
     // neck gaiter pulled up over nose and mouth
     gaiter: buildShell(g, (i) => { const w = W(i); return w.skin > 0.5 && pos.getY(i) < eyeY - 0.03; }, () => 0.008, 6),
+    // everyday clothes: a top and trousers as two shells cut with room in them (more smoothing, a larger offset), so
+    // the cloth hangs off the body instead of tracing it. They overlap one row at the hem: the top sits outside.
+    casualTop: buildShell(g, (i) => { const w = W(i); return w.top + w.arm + w.fore > 0.3 && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.056 * (w.top + w.pants) + 0.044 * w.arm + 0.036 * w.fore; }, 18),
+    casualTee: buildShell(g, (i) => { const w = W(i); return w.top + w.arm > 0.3 && w.fore < 0.4 && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.05 * (w.top + w.pants) + 0.04 * w.arm + 0.03 * w.fore; }, 16),
+    casualPants: buildShell(g, (i) => { const w = W(i); return w.pants + w.boot > 0.3 && w.glove < 0.5 && w.top < 0.75; }, (i) => { const w = W(i); return 0.044 * (w.pants + w.top) + 0.013 * w.boot; }, 18),
+    // field clothes (contractors, Nadia): the shirt at uniform fit, trousers with room above the knee, bloused into the boots
+    uniTop: buildShell(g, (i) => { const w = W(i); return w.top + w.arm + w.fore > 0.3 && w.glove < 0.5 && w.skin < 0.5; }, (i) => { const w = W(i); return 0.022 * (w.top + w.pants) + 0.02 * w.arm + 0.016 * w.fore; }, 10),
+    tacPants: buildShell(g, (i) => { const w = W(i); return w.pants + w.boot > 0.3 && w.glove < 0.5 && w.top < 0.75; }, (i) => { const w = W(i); const k = Math.min(1, Math.max(0, (pos.getY(i) - 0.2) / 0.22)); return (0.016 + 0.022 * k) * (w.pants + w.top) + 0.012 * w.boot; }, 14),
   };
   for (const [name, geo] of Object.entries(shells)) {
     const sm = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial()); sm.name = 'shell_' + name; sm.visible = false;
@@ -129,14 +137,29 @@ function prepBody(gltf) {
   let eye = null; if (eyes) { const bb = new THREE.Box3().setFromObject(eyes); const r = Math.max(0.008, (bb.max.y - bb.min.y) / 2); eye = { x: Math.max(0.02, bb.max.x - r), y: (bb.min.y + bb.max.y) / 2, z: bb.max.z, r }; }
   let skinAvg = new THREE.Color(0xc8967c);
   try { const img = body.material.map?.image; if (img) { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); g.drawImage(img, 0, 0, 16, 16); const d = g.getImageData(0, 0, 16, 16).data; let rr = 0, gg = 0, b2 = 0, n = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; rr += d[i]; gg += d[i + 1]; b2 += d[i + 2]; n++; } if (n) skinAvg = new THREE.Color().setRGB(rr / n / 255, gg / n / 255, b2 / n / 255, THREE.SRGBColorSpace); } } catch {}
-  return { scene, body, rest, eyeY, faceZ, eye, skinAvg };
+  // cross-sections (rest space) for clothing details: the outer surface of a shell, or the body itself
+  const section = (geo, y, { side = 0, band = 0.012, skin = false } = {}) => {
+    const P = geo.attributes.position, A = geo.attributes.zoneA, Bz = geo.attributes.zoneB; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, c = 0;
+    for (let i = 0; i < P.count; i++) {
+      const vy = P.getY(i); if (Math.abs(vy - y) > band) continue;
+      if (skin ? A.getX(i) < 0.5 : Bz.getX(i) + Bz.getY(i) + Bz.getZ(i) > 0.2) continue;
+      const x = P.getX(i); if (side && x * side < 0.004) continue;
+      const z = P.getZ(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); c++;
+    }
+    return c ? { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2, front: z1, back: z0 } : null;
+  };
+  const sec = {
+    top: (y, o) => section(shells.casualTop, y, o), tee: (y, o) => section(shells.casualTee, y, o), pants: (y, o) => section(shells.casualPants, y, o),
+    neck: (y) => section(g, y, { skin: true, band: 0.01 }),
+  };
+  return { scene, body, rest, eyeY, faceZ, eye, skinAvg, sec, pelY, hemY: pelY - 0.13 };
 }
 
 export function loadCharacters() {
   if (LIB) return Promise.resolve(LIB);
   if (loading) return loading;
   const f = (n) => loadGLTF('characters/' + n).catch(() => null);
-  const hairNames = ['hair_buzzed', 'hair_simpleparted', 'hair_long', 'hair_buns', 'hair_beard', 'hair_buzzedfemale', 'eyebrows_regular', 'eyebrows_female'];
+  const hairNames = ['hair_buzzed', 'hair_simpleparted', 'hair_long', 'hair_beard', 'hair_buzzedfemale', 'eyebrows_regular', 'eyebrows_female'];
   loading = Promise.all([f('body_m.glb'), f('body_f.glb'), f('anims.glb'), ...hairNames.map((h) => f(h + '.glb'))]).then(([m, fm, an, ...hair]) => {
     if (!m || !an) { loading = null; console.warn('character assets unavailable — using procedural characters'); return null; }
     const clips = {}; const boneNames = new Set(); m.scene.traverse((o) => { if (o.isBone) boneNames.add(o.name); });
@@ -170,17 +193,25 @@ export const LOOKS = {
   kpa_officer: { cloth: 'fabric', top: 0x5e573c, pants: 0x4e4a36, boot: 0x141414, glove: -1, rep: 14 },
   us: { cloth: 'camoUS', top: 0xffffff, pants: 0xffffff, boot: 0x8a7354, glove: 0x6e6248, rep: 4.5 },
   // private security contractors (Voss's former outfit): dark softshells, plain plate carriers, headsets
-  pmc: { cloth: 'fabric', top: 0x2a2d31, pants: 0x3b3a36, boot: 0x2a2620, glove: 0x1a1a1a, rep: 10 },
+  pmc: { cloth: 'fabric', top: 0x2a2d31, pants: 0x3b3a36, boot: 0x2a2620, glove: 0x1a1a1a, rep: 10, fit: 'tactical' },
   // M06: Nadia Rahman (olive field jacket, dark trousers) and the harbour gang's hired guns (street clothes, light vests)
-  nadia: { cloth: 'fabric', top: 0x343a2a, pants: 0x1c1c1f, boot: 0x1d1a16, glove: 0x1c1c1c, rep: 10 },
+  nadia: { cloth: 'fabric', top: 0x343a2a, pants: 0x1c1c1f, boot: 0x1d1a16, glove: 0x1c1c1c, rep: 10, fit: 'tactical' },
   // M07: Maya Chen (burgundy wool coat, dark jeans)
-  maya: { cloth: 'fabric', top: 0x5a2630, pants: 0x23252b, boot: 0x2a2220, glove: -1, rep: 10 },
-  merc: { cloth: 'fabric', top: 0x4a4d55, pants: 0x2a2e36, boot: 0x2a2620, glove: -1, rep: 10 },
-  police: { cloth: 'fabric', top: 0x1f2a44, pants: 0x1c2232, boot: 0x141414, glove: -1, rep: 10 },
+  maya: { cloth: 'fabric', top: 0x5a2630, pants: 0x23252b, boot: 0x2a2220, glove: -1, rep: 10, fit: 'casual', outfit: 'coat' },
+  merc: { cloth: 'fabric', top: 0x4a4d55, pants: 0x2a2e36, boot: 0x2a2620, glove: -1, rep: 10, fit: 'tactical' },
+  police: { cloth: 'fabric', top: 0x1f2a44, pants: 0x1c2232, boot: 0x141414, glove: -1, rep: 10, fit: 'tactical' },
 };
-const CIV_TOPS = [0x3b4a6b, 0x6b3b3b, 0x5a5a5a, 0x2f4f3f, 0x7a6a4a, 0x2a2a35, 0x8a8478, 0x4a3a5a, 0xa05a2a, 0x2a5a6a, 0xc8c2b4];
-const CIV_PANTS = [0x24262c, 0x3a4458, 0x4a4036, 0x2e3a52, 0x5a5650];
-const SHOES = [0xd8d8d4, 0x2a2a2a, 0x5a4636, 0x8a2a2a];
+// civilians: an outfit (cut) and colours that suit it — muted, everyday
+const OUTFITS = [['tee', 0.22], ['jacket', 0.28], ['hoodie', 0.18], ['coat', 0.16], ['shirt', 0.16]];
+const OUTFIT_TOPS = {
+  tee: [0xcfcac0, 0x2a2c30, 0x44546a, 0x6e2e2e, 0x56614a, 0x9c9484, 0x2e4256, 0x8a7a5e],
+  jacket: [0x1f2328, 0x3a3f45, 0x4a4232, 0x283548, 0x5a5040, 0x2e3a2e, 0x5e3024, 0x6a6a64],
+  hoodie: [0x2c2e33, 0x55575b, 0x384a62, 0x632a30, 0x3e4a3a, 0x847e70, 0x22252a],
+  coat: [0x2a2622, 0x4a3c2e, 0x5e5648, 0x22262e, 0x6a5a42, 0x3a2a2e, 0x46494c],
+  shirt: [0xc4c8ce, 0x8a9eb4, 0xd2cab8, 0x56667a, 0x2e3640, 0x7a8a72],
+};
+const CIV_PANTS = [0x24262c, 0x3a4458, 0x4a4036, 0x2e3a52, 0x5a5650, 0x1c1d20, 0x625c50];
+const SHOES = [0xd8d8d4, 0x2a2a2a, 0x5a4636, 0x1c1c1e, 0x6a5a48];
 // enemy unit mix for the current mission (weights): regular army, SF (blue / brown), officers
 let ENEMY_MIX = { kpa: 1 };
 // how often generated people (civilians, US marines) use the female body: 'classic' is the original mix
@@ -204,9 +235,14 @@ export function lookKey(faction, variant, weapon, hat) {
   }
   return LOOKS[faction] ? faction : 'rok';
 }
+const CIV_CACHE = new Map();
 export function lookFor(key, variant) {
   if (LOOKS[key]) return LOOKS[key];
-  return { cloth: 'fabric', top: CIV_TOPS[variant % CIV_TOPS.length], pants: CIV_PANTS[(variant >> 1) % CIV_PANTS.length], boot: SHOES[(variant >> 2) % SHOES.length], glove: -1, rep: 12, sleeve: variant % 3 === 0 ? 0 : 1 };
+  if (CIV_CACHE.has(variant)) return CIV_CACHE.get(variant);
+  let r = hash(variant * 17 + 3), outfit = 'tee'; for (const [o, w] of OUTFITS) { if (r < w) { outfit = o; break; } r -= w; }
+  const tops = OUTFIT_TOPS[outfit];
+  const lk = { cloth: 'fabric', top: tops[Math.floor(hash(variant * 29 + 7) * tops.length)], pants: CIV_PANTS[Math.floor(hash(variant * 31 + 11) * CIV_PANTS.length)], boot: SHOES[Math.floor(hash(variant * 37 + 5) * SHOES.length)], glove: -1, rep: 12, sleeve: outfit === 'tee' ? 0 : 1, fit: 'casual', outfit };
+  CIV_CACHE.set(variant, lk); return lk;
 }
 export function skinTone(key, variant) { const t = SKIN_TINTS[key === 'civ' || key === 'us' ? variant % SKIN_TINTS.length : variant % 5]; return t; }
 const SKIN_TINTS = [[1, 1, 1], [0.93, 0.9, 0.86], [0.84, 0.78, 0.72], [1.05, 1.02, 0.98], [0.97, 0.92, 0.85], [0.76, 0.68, 0.6]];
@@ -259,24 +295,25 @@ function clothFoldNormal() {
   FOLD = new THREE.CanvasTexture(c); FOLD.wrapS = FOLD.wrapT = THREE.RepeatWrapping; FOLD.anisotropy = 4; FOLD.colorSpace = THREE.NoColorSpace;
   return FOLD;
 }
-export function garmentMaterial(key, variant) {
+export function garmentMaterial(key, variant, force = 0) {
   const lk = lookFor(key, variant);
-  const mkey = `garment|${key}|${key === 'civ' ? variant % 60 : 0}`;
+  const mkey = `garment|${key}|${key === 'civ' ? variant % 60 : 0}|${force}`;
   if (LIB.mats.has(mkey)) return LIB.mats.get(mkey);
   const tex = pbr(lk.cloth, { repeat: [1, 1], key: `cloth_${lk.cloth}` });
   const weave = clothFoldNormal().clone(); weave.repeat.set(lk.rep * 0.9, lk.rep * 0.9); weave.needsUpdate = true;   // fabric weave + creases and folds
   // plain cloth (civilian clothes, police, greatcoat): colour only, the weave normal gives the texture
   let map = null; if (lk.cloth !== 'fabric') { map = tex.map.clone(); map.repeat.set(lk.rep, lk.rep); map.needsUpdate = true; }
   const m = new THREE.MeshStandardMaterial({ map, normalMap: weave, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.93, metalness: 0, side: THREE.DoubleSide });
-  const U = { uTop: { value: new THREE.Color(lk.top) }, uPants: { value: new THREE.Color(lk.pants) }, uBoot: { value: new THREE.Color(lk.boot) }, uShirt: { value: new THREE.Color(lk.shirt ?? 0xffffff) }, uShirtOn: { value: lk.shirt ? 1 : 0 } };
+  const U = { uTop: { value: new THREE.Color(lk.top) }, uPants: { value: new THREE.Color(lk.pants) }, uBoot: { value: new THREE.Color(lk.boot) }, uShirt: { value: new THREE.Color(lk.shirt ?? 0xffffff) }, uShirtOn: { value: lk.shirt ? 1 : 0 }, uForce: { value: force } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 zoneA; attribute vec3 zoneB; varying vec4 vZA; varying vec3 vZB;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZA = zoneA; vZB = zoneB;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vZA; varying vec3 vZB; uniform vec3 uTop, uPants, uBoot, uShirt; uniform float uShirtOn;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vZA; varying vec3 vZB; uniform vec3 uTop, uPants, uBoot, uShirt; uniform float uShirtOn, uForce;')
       .replace('#include <map_fragment>', `#include <map_fragment>
       {
         float wPants = smoothstep(0.35, 0.65, vZA.z);
+        if (uForce > 0.5) wPants = uForce > 1.5 ? 1.0 : 0.0;   // a top shell is all top, a trouser shell all trousers
         float wBoot = smoothstep(0.35, 0.65, vZA.w);
         float wTorso = smoothstep(0.35, 0.65, vZA.y) * uShirtOn;
         vec3 c = diffuseColor.rgb * mix(uTop, uPants, wPants);
@@ -287,7 +324,7 @@ export function garmentMaterial(key, variant) {
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.6, smoothstep(0.35, 0.65, vZA.w));');
   };
-  m.customProgramCacheKey = () => 'garment';
+  m.customProgramCacheKey = () => 'garment2';
   LIB.mats.set(mkey, m);
   return m;
 }
@@ -391,7 +428,8 @@ function glasses(P, M, lensMat, y, faceZ) {
 
 // returns [{ bone, geometry, material }] (geometry in the bone's local space)
 export function gearFor(kind, key, hat, variant, sex = 'm') {
-  const gkey = `${kind}|${key}|${hat}|${variant % 6}|${sex}`;
+  const lk0 = lookFor(key, variant); const casual = lk0.fit === 'casual' && kind !== 'soldier';
+  const gkey = `${kind}|${key}|${hat}|${variant % 6}|${sex}` + (casual ? `|${lk0.outfit}|${lk0.top}|${lk0.pants}` : '');
   if (LIB.gear.has(gkey)) return LIB.gear.get(gkey);
   const R = LIB[sex].rest, M = gearMats(key);
   const parts = []; const P = (bone, mat, geo) => parts.push({ bone, mat, geo });
@@ -443,8 +481,6 @@ export function gearFor(kind, key, hat, variant, sex = 'm') {
     P('Head', M.dark, T(new THREE.TorusGeometry(0.12, 0.01, 4, 18, Math.PI), hc.x, hc.y + 0.01, hc.z));
     for (const sx of [-1, 1]) P('Head', M.dark, T(cyl(0.038, 0.038, 0.032, 12), hc.x + sx * 0.112, hc.y - 0.02, hc.z, 0, 0, Math.PI / 2));
   }
-  // glasses (a few civilians / marines)
-  if ((kind === 'civ' && variant % 5 === 1) || (key === 'us' && variant % 4 === 2)) for (const sx of [-1, 1]) P('Head', M.dark, T(new THREE.TorusGeometry(0.02, 0.003, 4, 14), hc.x + sx * 0.034, hc.y - 0.02, hc.z + 0.115));
   // ---- body ----
   if (key === 'kpa_officer') {
     // greatcoat skirt to the knee, double-breasted buttons, red shoulder boards, leather belt + cross strap + holster
@@ -497,6 +533,7 @@ export function gearFor(kind, key, hat, variant, sex = 'm') {
   } else if (kind === 'civ' && variant % 4 === 2) {
     P('spine_03', M.pouch, T(roundedBox(0.26, 0.32, 0.12, 0.04), 0, chest.y - 0.03, chest.z - 0.2));
   }
+  if (casual) outfitParts(P, lk0, sex, R);
   for (const sd of ['l', 'r']) P(`foot_${sd}`, M.sole, T(roundedBox(0.1, 0.035, 0.27, 0.012), R[`foot_${sd}`].x, 0.018, (R[`foot_${sd}`].z + R[`ball_${sd}`].z) / 2 + 0.02));
   // bake to bone-local space, merged per bone × material
   const groups = new Map();
@@ -510,6 +547,76 @@ export function gearFor(kind, key, hat, variant, sex = 'm') {
   }
   LIB.gear.set(gkey, out);
   return out;
+}
+
+// ---------------- everyday clothes: the details that make a cut read (rest space, carried by bones) ----------------
+const CLOTH_M = new Map();
+function clothMat(color, double = false) {
+  const k = color + '|' + double; if (CLOTH_M.has(k)) return CLOTH_M.get(k);
+  const m = pbr('fabric', { color, repeat: [4, 4], key: `cloth_${color.toString(16)}` }).clone(); m.roughness = 0.92; if (double) m.side = THREE.DoubleSide;
+  CLOTH_M.set(k, m); return m;
+}
+const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
+// a closed tube around an ellipse (hems, cuffs, collars' edges)
+function ellipseTube(s, y, grow, tube, seg = 36) {
+  const pts = []; for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; pts.push(new THREE.Vector3(s.cx + Math.sin(a) * (s.rx + grow), y, s.cz + Math.cos(a) * (s.rz + grow))); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), seg, tube, 6, true);
+}
+// a tube that follows the front of a shell from y0 to y1 (zips, plackets, drawstrings)
+function frontLine(secFn, x, y0, y1, out, tube, n = 8) {
+  const pts = []; for (let i = 0; i <= n; i++) { const y = y0 + (y1 - y0) * i / n; const s = secFn(y); if (s) pts.push(new THREE.Vector3(x, y, s.front + out)); }
+  return pts.length > 1 ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, tube, 5, false) : null;
+}
+function outfitParts(P, lk, sex, R) {
+  const L = LIB[sex], S = L.sec, hemY = L.hemY + 0.015, neckY = R.neck_01.y - 0.015;
+  const o = lk.outfit, topM = clothMat(lk.top), trimM = clothMat(shade(lk.top, 0.78)), pantsM = clothMat(shade(lk.pants, 0.85));
+  const metal = GM._zip ||= std(0x2a2b2d, 0.4, 0.6), button = GM._btn ||= std(0x1e1c1a, 0.5, 0.1);
+  const topSec = o === 'tee' ? S.tee : S.top;
+  const neck = S.neck(neckY) || { cx: 0, cz: R.neck_01.z, rx: 0.055, rz: 0.055, front: R.neck_01.z + 0.055, back: R.neck_01.z - 0.055 };
+  const hem = topSec(hemY);
+  // trouser cuffs over the shoes
+  for (const sd of ['l', 'r']) { const side = R[`thigh_${sd}`].x > 0 ? 1 : -1; const c = S.pants(0.13, { side, band: 0.015 }); if (c) P(`calf_${sd}`, pantsM, ellipseTube(c, 0.13, 0.002, 0.009, 20)); }
+  if (o === 'tee') {
+    P('spine_03', topM, ellipseTube(neck, neckY - 0.02, 0.014, 0.008, 24));                                          // ribbed neckline
+    if (hem) P('pelvis', topM, ellipseTube(hem, hemY, 0.002, 0.008));
+    return;
+  }
+  // hem band (jacket / hoodie rib / coat waist seam / shirt tail)
+  if (hem && o !== 'coat') P('pelvis', o === 'shirt' ? topM : trimM, ellipseTube(hem, hemY, 0.003, o === 'shirt' ? 0.007 : 0.014));
+  if (o === 'jacket' || o === 'coat') {
+    // stand-up collar: an open band around the base of the neck, a little forward-tilted
+    const h = o === 'coat' ? 0.09 : 0.07; const col = new THREE.CylinderGeometry(1, 1.08, h, 28, 1, true).scale(neck.rx + 0.03, 1, neck.rz + 0.034).rotateX(0.18).translate(neck.cx, neckY + h / 2 - 0.03, neck.cz + 0.004);
+    P('spine_03', clothMat(o === 'coat' ? lk.top : shade(lk.top, 0.85), true), col);
+  }
+  if (o === 'jacket') {
+    const z = frontLine((y) => topSec(y), 0, hemY + 0.01, neckY - 0.04, 0.003, 0.006); if (z) P('spine_03', metal, z);       // front zip
+    for (const sx of [-1, 1]) { const y = hemY + 0.11; const s = topSec(y); if (s) P('spine_03', trimM, T(roundedBox(0.11, 0.012, 0.01, 0.004), sx * 0.1, y, s.front - 0.02, 0, sx * 0.55, 0)); }   // welt pockets
+  } else if (o === 'hoodie') {
+    // the hood lying on the shoulders behind the neck, drawstrings, the front pocket
+    const back = (S.top(neckY - 0.05) || neck).back;
+    P('spine_03', topM, T(sphere(0.135, 1, 0.62, 0.58, 18, 10), neck.cx, neckY - 0.02, back - 0.035));
+    P('spine_03', trimM, ellipseTube(neck, neckY - 0.02, 0.022, 0.016, 28));
+    for (const sx of [-1, 1]) { const d = frontLine((y) => topSec(y), sx * 0.035, neckY - 0.17, neckY - 0.04, 0.008, 0.004, 4); if (d) P('spine_03', clothMat(0xd8d4cc), d); }
+    const py = hemY + 0.075, ps = topSec(py); if (ps) P('spine_03', topM, T(roundedBox(0.26, 0.13, 0.016, 0.01), 0, py, ps.front + 0.002));
+  } else if (o === 'coat') {
+    // coat skirt to above the knee, split at the sides and carried by each thigh so it walks with the legs
+    const h0 = S.top(hemY + 0.02) || hem; const knee = R.calf_l.y + 0.06, top0 = hemY + 0.03;
+    for (const sd of ['l', 'r']) {
+      const side = R[`thigh_${sd}`].x > 0 ? 1 : -1; const prof = [];
+      for (let i = 0; i <= 6; i++) { const t = i / 6; prof.push(new THREE.Vector2(1 + t * 0.18, top0 - (top0 - knee) * t)); }
+      const geo = new THREE.LatheGeometry(prof.reverse(), 14, side > 0 ? 0.04 : Math.PI + 0.04, Math.PI - 0.08).scale(h0.rx + 0.008, 1, h0.rz + 0.014).translate(h0.cx, 0, h0.cz);
+      P(`thigh_${sd}`, clothMat(lk.top, true), geo);
+      P(`thigh_${sd}`, trimM, T(roundedBox(0.12, 0.012, 0.012, 0.004), side * 0.11, top0 - 0.12, h0.cz + h0.rz + 0.022, 0, 0, 0));      // pocket flap
+    }
+    P('pelvis', trimM, ellipseTube(h0, top0, 0.012, 0.012));                                                              // waist seam / belt
+    for (let i = 0; i < 4; i++) { const y = neckY - 0.1 - i * 0.11; const s = topSec(y); if (s) P('spine_03', button, T(sphere(0.009), 0.05, y, s.front + 0.002)); }
+  } else if (o === 'shirt') {
+    // pointed collar, placket and buttons
+    for (const sx of [-1, 1]) P('spine_03', clothMat(lk.top, true), T(roundedBox(0.06, 0.04, 0.008, 0.003), neck.cx + sx * 0.035, neckY - 0.035, neck.front + 0.012, 0.5, 0, sx * 0.75));
+    P('spine_03', topM, ellipseTube(neck, neckY - 0.01, 0.016, 0.011, 24));
+    const pl = frontLine((y) => topSec(y), 0, hemY + 0.02, neckY - 0.06, 0.002, 0.009); if (pl) P('spine_03', topM, pl);
+    for (let i = 0; i < 5; i++) { const y = neckY - 0.08 - i * 0.1; if (y < hemY + 0.03) break; const s = topSec(y); if (s) P('spine_03', button, T(sphere(0.006), 0, y, s.front + 0.008)); }
+  }
 }
 
 // ---------------- NPC weapons per unit (grip layout matches the actor IK: pistol grip at
