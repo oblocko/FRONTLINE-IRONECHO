@@ -16,6 +16,8 @@ import { settings } from '../../core/Settings.js';
 import { signTexture } from '../CityProps.js';
 import * as SK from '../city/SignKit.js';
 import { Facades } from '../Facade.js';
+import { MumbaiBackdrop, HAZE } from './MumbaiBackdrop.js';
+import { stall as stallKit, handcart, shopfrontTex, reseedStalls } from './MumbaiStalls.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seedN = 11; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
@@ -55,8 +57,8 @@ function facadeTex(k) {
       const gr = g.createLinearGradient(wx, wy, wx, wy + wh); if (isLit) { gr.addColorStop(0, r < 0.08 ? '#9fd0c0' : '#f0c070'); gr.addColorStop(1, '#a06a30'); } else { gr.addColorStop(0, '#1c2226'); gr.addColorStop(1, '#2c3236'); }
       g.fillStyle = gr; g.fillRect(wx, wy, ww, wh);
       g.strokeStyle = '#2a2a28'; g.lineWidth = 2; for (let x = wx; x <= wx + ww; x += ww / 4) { g.beginPath(); g.moveTo(x, wy); g.lineTo(x, wy + wh); g.stroke(); }   // window grilles
-      if (Math.random() < 0.3) { g.fillStyle = '#d8d8d0'; g.fillRect(wx + ww * 0.6, wy + wh + 6, bw * 0.3, fh * 0.14); }    // AC unit
-      if (Math.random() < 0.35) { g.fillStyle = ['#b83a2a', '#2a6ab8', '#e0b030', '#3a8a4a'][Math.floor(Math.random() * 4)]; g.fillRect(wx - 8, wy + wh * 0.3, 6, wh * 0.7); }   // hanging cloth
+      g.fillStyle = 'rgba(30,24,18,0.35)'; g.fillRect(wx - 10, wy - 12, ww + 20, 6);   // sunshade shadow line
+      g.fillStyle = 'rgba(40,30,20,0.18)'; g.fillRect(wx + ww * 0.2, wy + wh + 5, 4, 26 + Math.random() * 40);   // drip stain under the sill
     }
     g.fillStyle = 'rgba(30,24,18,0.5)'; for (let f = 1; f < 4; f++) g.fillRect(0, f * fh - 4, W, 6);
   });
@@ -83,7 +85,38 @@ const goodsTex = () => canvasTex('goods', 256, 128, (g, W, H) => { g.fillStyle =
   for (let y = 0; y < H; y += 16) for (let x = (y / 16) % 2 ? -10 : 0; x < W; x += 18 + Math.random() * 10) { const w = 14 + Math.random() * 10, h = 12 + Math.random() * 3; g.fillStyle = cols[Math.floor(Math.random() * cols.length)]; g.fillRect(x, y + 1, w, h);
     g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x, y + 1, w, 2); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x, y + h - 2, w, 3); }
   speckle(g, W, H, 1500, 0.2); });
+// a sheet or garment on the ghat lines: folds from the line, a darker damp hem, soap-faded patches
+const ghatTex = (col) => canvasTex(`ghat${col}`, 128, 256, (g, W, H) => { g.fillStyle = col; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 2) { g.fillStyle = `rgba(0,0,0,${0.05 + 0.09 * Math.pow(Math.abs(Math.sin(x * 0.11)), 2)})`; g.fillRect(x, 0, 2, H); }
+  for (let i = 0; i < 6; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.08})`; g.fillRect(Math.random() * W, Math.random() * H, 20 + Math.random() * 40, 20 + Math.random() * 60); }
+  const hg = g.createLinearGradient(0, H * 0.7, 0, H); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(20,20,30,0.3)'); g.fillStyle = hg; g.fillRect(0, H * 0.7, W, H * 0.3);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, W, 5); });
 const clothTex = (col) => canvasTex(`cloth${col}`, 64, 128, (g, W, H) => { g.fillStyle = col; g.fillRect(0, 0, W, H); for (let y = 0; y < H; y += 6) { g.fillStyle = `rgba(0,0,0,${0.04 + Math.random() * 0.05})`; g.fillRect(0, y, W, 2); } g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, H - 6, W, 6); });
+
+// washing draped over a balcony rail: shirts, trousers, towels and a saree, muted by sun and soap; transparent between pieces
+const laundryTex = (v) => canvasTex(`laundry${v}`, 512, 160, (g, W, H) => {
+  g.clearRect(0, 0, W, H); let r = 77 + v * 13; const R = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const cols = ['#e8e4da', '#f0ece4', '#7a8aa8', '#8a3a3a', '#c8a050', '#6a7a5a', '#a8a8a8', '#3a4a6a', '#d8c8b0', '#b86a5a'];
+  let x = 6 + R() * 20;
+  while (x < W - 40) {
+    const c = cols[Math.floor(R() * cols.length)], k = R(); let w;
+    g.fillStyle = c;
+    if (k < 0.3) { w = 70; g.fillRect(x, 0, w, 20); g.fillRect(x + 8, 0, w - 16, 96); }   // shirt folded over the rail: sleeves out, body hanging
+    else if (k < 0.5) { w = 52; g.fillRect(x, 0, w, 24); g.fillRect(x, 0, 22, 130); g.fillRect(x + w - 22, 0, 22, 130); }   // trousers
+    else if (k < 0.75) { w = 80; g.fillRect(x, 0, w, 84); g.fillStyle = 'rgba(0,0,0,0.12)'; for (let i = 0; i < 6; i++) g.fillRect(x + 6 + i * 12, 70, 3, 14); }   // towel with fringe
+    else { w = 150; g.fillRect(x, 0, w, 150); g.fillStyle = 'rgba(200,150,60,0.5)'; g.fillRect(x, 120, w, 16); }   // saree length
+    // folds: soft vertical shading, only on the cloth
+    g.globalCompositeOperation = 'source-atop';
+    for (let i = 0; i < w; i += 6) { g.fillStyle = `rgba(0,0,0,${0.04 + 0.08 * Math.abs(Math.sin(i * 0.4 + x))})`; g.fillRect(x + i, 0, 3, H); }
+    g.globalCompositeOperation = 'source-over';
+    x += w + 8 + R() * 40;
+  }
+  // redraw transparency: the composite above keeps what is drawn; dim the top edge where it folds over the rail
+  g.fillStyle = 'rgba(0,0,0,0.2)'; g.globalCompositeOperation = 'source-atop'; g.fillRect(0, 0, W, 6); g.globalCompositeOperation = 'source-over';
+});
+const balusterTex = () => canvasTex('baluster', 256, 64, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = '#fff'; for (let x = 2; x < W; x += 16) g.fillRect(x, 0, 4, H); g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6); });
+
+const NEON_SIGNS = [['SHREE MOBILE', '#40e0ff'], ['CHAI 24H', '#ffb040'], ['MEHTA SAREES', '#ff50a0'], ['RAJ ELECTRICALS', '#60ff80'], ['NOOR STORES', '#ffe060'], ['LUCKY TAILORS', '#ff7040'], ['SAI MEDICALS', '#40ff90'], ['GOLDEN BAKERY', '#ffd040']];
 
 export class MumbaiMarket {
   constructor(game) { this.game = game; this.anchors = []; this.signs = []; }
@@ -98,7 +131,9 @@ export class MumbaiMarket {
     this.atmosphere();
     this.ground();
     this.fac = new Facades(g, 'mumbai', { night: true });
+    this.steam = []; this.flicker = []; reseedStalls(3);
     this.bazaar();
+    this.perimeter();
     this.cross();
     this.railway();
     this.vantage();
@@ -107,6 +142,7 @@ export class MumbaiMarket {
     this.godown();
     this.blockers();
     this.fac.build();
+    this.backdrop = new MumbaiBackdrop(g, { bounds: M.bounds, coastX: 99, rail: M.rail }); this.backdrop.build();
     this.lightsInit();
     w.ladders = [];
   }
@@ -126,13 +162,21 @@ export class MumbaiMarket {
     M.water = new THREE.MeshStandardMaterial({ color: 0x1a2a2c, metalness: 0.2, roughness: 0.08 });
     M.sea = new THREE.MeshStandardMaterial({ color: 0x0c1418, metalness: 0.3, roughness: 0.15 });
     M.wire = new THREE.MeshBasicMaterial({ color: 0x111111 });
+    M.railSteel = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.8, roughness: 0.3 });
+    M.tank = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 });
+    M.tarpRoof = [new THREE.MeshStandardMaterial({ color: 0x2a5a9a, roughness: 0.8 }), new THREE.MeshStandardMaterial({ color: 0x3a6aa8, roughness: 0.8 })];
+    M.laundry = [0, 1, 2, 3].map((v) => new THREE.MeshStandardMaterial({ map: laundryTex(v), transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95 }));
+    M.baluster = new THREE.MeshStandardMaterial({ map: balusterTex(), color: 0x2a2c2c, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.4, roughness: 0.6 });
   }
 
   atmosphere() {
     const g = this.game, scene = g.renderer.scene;
-    scene.fog = new THREE.FogExp2(0x1c1a22, 0.0105);
+    scene.fog = new THREE.FogExp2(0x261f25, 0.0105);
+    g.renderer.camera.far = 2600; g.renderer.camera.updateProjectionMatrix();   // the city and the far shore reach ~1.9 km
     scene.environment = g.renderer.envMap; scene.environmentIntensity = 0.3;
-    this.sky = new Sky(scene, { zenith: 0x07080e, horizon: 0x3a2a2a, stars: 0.1, sunDir: [-0.3, 0.35, 0.8], sunColor: 0x9a8a7a, sunSize: 0.9999 });
+    // a humid city night: no stars to speak of, the low sky lit orange-brown by the streets, brightest over the land (west)
+    this.sky = new Sky(scene, { zenith: 0x0a0a12, horizon: 0x4a3532, groundColor: HAZE, stars: 0.03, sunDir: [-0.3, 0.35, 0.8], sunColor: 0x9a8a7a, sunSize: 0.9999 });
+    this.sky.uniforms.glowDir.value.set(-1, 0, -0.2); this.sky.uniforms.glowColor.value.setHex(0x8a4a2a); this.sky.uniforms.glow.value = 0.5;
     this.hemi = new THREE.HemisphereLight(0x6a6070, 0x2a2018, 0.7); scene.add(this.hemi);
     const key = new THREE.DirectionalLight(0xc0a080, 0.45); const sh = settings.data.graphics.shadows;
     key.castShadow = sh !== 'off'; const size = { medium: 1024, high: 2048, ultra: 4096 }[sh] || 1024;
@@ -156,31 +200,54 @@ export class MumbaiMarket {
     const quay = new THREE.Mesh(new THREE.BoxGeometry(2, 1.4, 200), this.M.concDark); quay.position.set(101, -0.7, -10); this.game.renderer.scene.add(quay);
   }
 
-  // a 3-5 storey block with plaster facade, balconies and roof clutter; `face` = street side normal
-  block(x0, x1, z0, z1, { floors = 4, k = 0, face = null, roof = false } = {}) {
+  // a plaster block. `face`: one street-side normal [nx, nz] or a list of them; those faces get 3D windows (Facades),
+  // balconies with laundry and a ground floor of shopfronts; `shops: false` leaves the ground floor plain
+  block(x0, x1, z0, z1, { floors = 4, k = 0, face = null, roof = false, shops = true, clutter = true } = {}) {
     const scene = this.game.renderer.scene, w = this.game.world, M = this.M;
+    const faces = !face ? [] : Array.isArray(face[0]) ? face : [face];
     const W = x1 - x0, D = z1 - z0, H = floors * 3.1, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const tex = facadeTex(k);
     const fm = (len) => { const m = new THREE.MeshStandardMaterial({ map: tex.map.clone(), emissiveMap: tex.emissive.clone(), emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.9 }); m.map.repeat.set(len / 12, floors / 4); m.emissiveMap.repeat.set(len / 12, floors / 4); m.map.needsUpdate = m.emissiveMap.needsUpdate = true; return m; };
     const pm = (len) => { const m = new THREE.MeshStandardMaterial({ map: plainTex(k).clone(), roughness: 0.92 }); m.map.repeat.set(len / 12, floors / 4); m.map.needsUpdate = true; return m; };
-    const isF = (nx, nz) => face && face[0] === nx && face[1] === nz;
+    const isF = (nx, nz) => faces.some((f) => f[0] === nx && f[1] === nz);
     const b = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), [(isF(1, 0) ? pm : fm)(D), (isF(-1, 0) ? pm : fm)(D), M.concDark, M.concDark, (isF(0, 1) ? pm : fm)(W), (isF(0, -1) ? pm : fm)(W)]);
-    if (face) this.fac.face({ cx: cx + face[0] * W / 2, cz: cz + face[1] * D / 2, nx: face[0], nz: face[1], len: face[0] ? D : W, floors, startFloor: 1,
-      wall: new THREE.Color(MPAL[k % 6]).getHex(), frame: [0x2a5a5a, 0x6a3a22, 0x3a4a6a, 0x5a5a4a, 0x2a4a2a][k % 5], lit: 0.38, ac: 0.22 }); b.position.set(cx, H / 2, cz); b.castShadow = true; b.receiveShadow = true; scene.add(b);
+    b.position.set(cx, H / 2, cz); b.castShadow = true; b.receiveShadow = true; scene.add(b);
     w.addBoxCentered(V(cx, H / 2, cz), V(W, H, D), { surface: 'concrete', cover: true, walkable: roof });
-    // parapet + water tank + dish on the roof
-    const par = new THREE.Mesh(new THREE.BoxGeometry(W, 0.9, D), M.conc); par.scale.set(1, 1, 1); par.position.set(cx, H + 0.45, cz);
+    for (const fc of faces) {
+      this.fac.face({ cx: cx + fc[0] * W / 2, cz: cz + fc[1] * D / 2, nx: fc[0], nz: fc[1], len: fc[0] ? D : W, floors, startFloor: 1,
+        wall: new THREE.Color(MPAL[k % 6]).getHex(), frame: [0x2a5a5a, 0x6a3a22, 0x3a4a6a, 0x5a5a4a, 0x2a4a2a][k % 5], lit: 0.38, ac: 0.22,
+        skip: fc[0] ? (i, f) => { const len = D, nb = Math.floor((len - 0.8) / 3), a = -len / 2 + (len - nb * 3) / 2 + (i + 0.5) * 3; return this.signHit(cx + fc[0] * W / 2, cz - fc[0] * a, f * 3.1 + 0.3, f * 3.1 + 2.9, 0.9); } : null });
+      if (shops) {   // shopfront band on the ground floor, 5 cm proud of the wall
+        const len = fc[0] ? D : W, st = shopfrontTex((k * 7 + Math.round(cx + cz)) % 9 + 9) ;
+        const mat = new THREE.MeshStandardMaterial({ map: st.map.clone(), emissiveMap: st.emissive.clone(), emissive: 0xffe0b0, emissiveIntensity: 0.6, roughness: 0.85 });
+        mat.map.repeat.set(len / 12, 1); mat.emissiveMap.repeat.set(len / 12, 1); mat.map.offset.x = mat.emissiveMap.offset.x = (k * 0.37) % 1; mat.map.needsUpdate = mat.emissiveMap.needsUpdate = true;
+        const sf = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.9), mat); sf.position.set(cx + fc[0] * (W / 2 + 0.05), 1.45, cz + fc[1] * (D / 2 + 0.05)); sf.rotation.y = Math.atan2(fc[0], fc[1]); scene.add(sf);
+      }
+    }
+    // parapet + roof clutter: water tank on a stand, a stair head room, blue tarps weighed down over leaks, a dish
     const parW = 0.25; for (const [px, pz, sx, sz] of [[cx, z0 + parW / 2, W - parW * 2, parW], [cx, z1 - parW / 2, W - parW * 2, parW], [x0 + parW / 2, cz, parW, D], [x1 - parW / 2, cz, parW, D]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.9, sz), M.conc); p.position.set(px, H + 0.45, pz); scene.add(p); if (roof && pz !== z1 - parW / 2) w.addBoxCentered(V(px, H + 0.45, pz), V(sx, 0.9, sz), { surface: 'concrete', cover: true, walkable: false }); }
-    if (rnd() < 0.7) { const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.4, 12), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 })); tank.position.set(cx + (rnd() - 0.5) * W * 0.5, H + 0.7, cz + (rnd() - 0.5) * D * 0.5); scene.add(tank); }
+    if (rnd() < 0.7) { const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.4, 12), M.tank); tank.position.set(cx + (0.12 + rnd() * 0.2) * W, H + 0.7, cz - (0.12 + rnd() * 0.2) * D); scene.add(tank); }   // away from the stair room corner
+    if (clutter && !roof) {
+      const room = (rx, rz) => { const r = new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 3.2), M.conc); r.position.set(rx, H + 1.3, rz); scene.add(r); };
+      if (W > 9 && D > 9) room(cx - W / 2 + 2.5, cz + D / 2 - 2.6);
+      const nT = Math.floor(rnd() * 3); for (let i = 0; i < nT; i++) { const tw = 2 + rnd() * 3, td = 2 + rnd() * 3; const t = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.04, td), M.tarpRoof[i % 2]); t.position.set(cx + (rnd() - 0.5) * (W - tw - 1), H + 0.02, cz + (rnd() - 0.5) * (D - td - 1)); t.rotation.y = (rnd() - 0.5) * 0.4; scene.add(t);
+        for (let j = 0; j < 3; j++) { const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.1, 6, 10), M.iron); tyre.rotation.x = Math.PI / 2; tyre.position.set(t.position.x + (rnd() - 0.5) * tw * 0.7, H + 0.14, t.position.z + (rnd() - 0.5) * td * 0.7); scene.add(tyre); } }
+      if (rnd() < 0.4) { const dish = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 6, 0, Math.PI * 2, 0, 0.9), M.metal); dish.rotation.x = -1.0; dish.position.set(x0 + 1, H + 1.35, z0 + 1); scene.add(dish); const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), M.iron); mast.position.set(x0 + 1, H + 0.7, z0 + 1); scene.add(mast); }
+    }
     // balconies with railings + hanging laundry on the street side
-    if (face) {
-      const along = face[0] === 0; const len = along ? W : D; const n = Math.max(1, Math.floor(len / 4));
+    for (const fc of faces) {
+      const along = fc[0] === 0; const len = along ? W : D; const n = Math.max(1, Math.floor(len / 4));
       for (let f = 1; f < floors; f++) for (let i = 0; i < n; i++) {
         if (rnd() < 0.45) continue;
-        const o = -len / 2 + (i + 0.5) * len / n; const bx = along ? cx + o : cx + face[0] * (W / 2 + 0.5), bz = along ? cz + face[1] * (D / 2 + 0.5) : cz + o;
+        const o = -len / 2 + (i + 0.5) * len / n; const bx = along ? cx + o : cx + fc[0] * (W / 2 + 0.5), bz = along ? cz + fc[1] * (D / 2 + 0.5) : cz + o;
+        if (!along && this.signHit(cx + fc[0] * W / 2, bz, f * 3.1 - 0.4, f * 3.1 + 1.1, 1.4)) continue;
         const slab = new THREE.Mesh(new THREE.BoxGeometry(along ? 2.6 : 1.0, 0.12, along ? 1.0 : 2.6), M.conc); slab.position.set(bx, f * 3.1, bz); scene.add(slab);
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(along ? 2.6 : 0.05, 0.9, along ? 0.05 : 2.6), M.iron); rail.position.set(bx + face[0] * 0.5, f * 3.1 + 0.5, bz + face[1] * 0.5); scene.add(rail);
-        if (rnd() < 0.5) { const cl = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 1.0), new THREE.MeshStandardMaterial({ map: clothTex(['#c83a2a', '#e8d8b0', '#2a5aa8', '#e8a020', '#3a8a5a'][Math.floor(rnd() * 5)]), side: THREE.DoubleSide, roughness: 0.9 })); cl.position.set(bx + face[0] * 0.56, f * 3.1 + 0.4, bz + face[1] * 0.56); cl.rotation.y = Math.atan2(face[0], face[1]); scene.add(cl); }
+        // railing: iron balusters (alpha texture) under a solid top rail, front and both ends
+        const ry = Math.atan2(fc[0], fc[1]), ex = bx + fc[0] * 0.47, ez = bz + fc[1] * 0.47;
+        const front = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), M.baluster); front.position.set(ex, f * 3.1 + 0.51, ez); front.rotation.y = ry; scene.add(front);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(along ? 2.6 : 0.06, 0.05, along ? 0.06 : 2.6), M.iron); top.position.set(ex, f * 3.1 + 0.98, ez); scene.add(top);
+        for (const sgn of [-1, 1]) { const end = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.9), M.baluster); end.position.set(bx + (along ? sgn * 1.27 : 0), f * 3.1 + 0.51, bz + (along ? 0 : sgn * 1.27)); end.rotation.y = ry + Math.PI / 2; scene.add(end); }
+        if (rnd() < 0.55) { const cl = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.72), M.laundry[Math.floor(rnd() * 4)]); cl.position.set(bx + fc[0] * 0.52, f * 3.1 + 0.99 - 0.36, bz + fc[1] * 0.52); cl.rotation.y = ry; scene.add(cl); }
       }
     }
     return b;
@@ -207,15 +274,39 @@ export class MumbaiMarket {
     this.anchors.push({ pos: V(x + Math.sin(rotY) * 1.2, y, z + Math.cos(rotY) * 1.2), color: new THREE.Color(col).getHex(), power: 10, dist: 9 });
   }
 
+  // a wall sign covers what is behind it: windows, AC units and balconies there are left out
+  signHit(x, z, y0, y1, padZ) { return (this.signZones || []).some((q) => Math.abs(q.x - x) < 1.6 && Math.abs(q.z - z) < q.hw + padZ && y1 > q.y0 && y0 < q.y1); }
+
   bazaar() {
     const M = MUMBAI; let k = 0;
-    // buildings both sides of the lane (gaps for the cross lane and the railway)
-    const spans = [[-60, -26], [-14, 7], [13, 40], [40, 80]];
-    for (const [z0, z1] of spans) { this.block(-20, -7, z0, z1, { floors: 3 + (k % 3), k: k++, face: [1, 0] }); if (!(z0 === -60)) this.block(7, 21, z0, z1, { floors: 3 + (k % 3), k: k++, face: [-1, 0] }); }
-    // stalls along both sides
-    for (let z = -54; z < 78; z += 3.2) { if ((z > -27 && z < -12) || (z > 5 && z < 15)) continue; this.stall(-5.2, z, Math.PI / 2, k++); this.stall(5.2, z, -Math.PI / 2, k++); }
+    this.signZones = [];
+    const zone = (side, y, z, hw, hh) => this.signZones.push({ x: side * 7, z, hw, y0: y - hh, y1: y + hh });
+    NEON_SIGNS.forEach(([, , ], i) => { const z = -48 + i * 16 + (i === 2 ? 4 : 0); const sd = i % 2 && z > -26 ? 1 : -1; zone(sd, 4.2 + (i % 3) * 0.6, z, 1.6, 0.4); });
+    zone(-1, 3.4, -40, 2.1, 0.45); zone(1, 3.4, -8, 2.0, 0.43); zone(-1, 3.4, 24, 2.3, 0.45);
+    zone(1, 6.4, 40, 0.4, 2.0); zone(-1, 6.6, -4, 0.4, 2.3); zone(1, 3.6, 52, 0.3, 0.3); zone(-1, 3.7, 58, 0.3, 0.3);
+    // the lane's buildings, one by one: different heights, colours and window frames (gaps for the cross lane and the railway)
+    for (const [z0, z1, fl, kk] of [[-60, -50, 5, 0], [-50, -41, 3, 1], [-41, -33, 4, 2], [-33, -26, 6, 3], [-14, -6, 4, 4], [-6, 1, 3, 5], [1, 7, 5, 0], [13, 21, 4, 1], [21, 30, 6, 2], [30, 40, 3, 3],
+      [40, 48, 5, 4], [48, 57, 3, 5], [57, 66, 4, 0], [66, 73, 6, 1], [73, 80, 3, 2]]) this.block(-20, -7, z0, z1, { floors: fl, k: kk + 6 * (k++ % 2), face: [1, 0] });
+    for (const [z0, z1, fl, kk] of [[-14, -5, 3, 3], [-5, 7, 5, 4], [13, 24, 4, 5], [24, 32, 3, 0], [32, 40, 5, 1], [40, 47, 3, 2], [47, 58, 5, 3], [58, 68, 4, 4], [68, 80, 3, 5]])
+      this.block(7, 21, z0, z1, { floors: fl, k: kk + 6 * (k++ % 2), face: [-1, 0] });
+    // stalls, grouped by trade as real bazaars are: steel and spice at the north end, food around the middle,
+    // cloth, phones and flowers toward the south; '.' leaves a gap (a shop door), 'cart' parks a handcart
+    const zs = []; for (let z = -54; z < 78; z += 3.2) { if ((z > -27 && z < -12) || (z > 5 && z < 15)) continue; zs.push(z); }
+    const west = ['steel', 'steel', '.', 'steel', 'spice', 'spice', 'sweets', 'chai', 'veg', 'veg', 'fruit', 'veg', 'chai', '.', 'fruit', 'fruit', 'sweets',
+      'cloth', 'cloth', '.', 'cloth', 'cloth', 'phone', 'phone', 'flower', 'flower', 'cloth', '.', 'sweets', 'spice', 'fruit', 'chai', 'veg', 'fruit', 'fruit', 'flower'];
+    const east = ['steel', 'spice', 'steel', 'sweets', 'fruit', 'veg', 'veg', 'chai', 'fruit', 'phone', 'phone', 'spice', 'veg', 'fruit', 'cart', 'fruit', 'flower',
+      'cloth', 'phone', 'cloth', 'cloth', 'sweets', 'cloth', 'flower', 'flower', 'phone', 'cart', 'cloth', 'fruit', 'veg', 'spice', 'chai', 'sweets', 'fruit', 'cart', 'veg'];
+    let n = 0;
+    zs.forEach((z, i) => {
+      for (const [side, list] of [[-1, west], [1, east]]) {
+        const t = list[i] ?? 'fruit'; if (t === '.') continue;
+        if (t === 'cart') { handcart(this, side * 4.95, z, 0, i % 2 ? 'mango' : 'coconut'); continue; }
+        stallKit(this, side * 5.2, z, side < 0 ? Math.PI / 2 : -Math.PI / 2, t, n++);
+      }
+    });
+    k = 50;
     // neon / shop signs (fictional)
-    const signs = [['SHREE MOBILE', '#40e0ff'], ['CHAI 24H', '#ffb040'], ['MEHTA SAREES', '#ff50a0'], ['RAJ ELECTRICALS', '#60ff80'], ['NOOR STORES', '#ffe060'], ['LUCKY TAILORS', '#ff7040'], ['SAI MEDICALS', '#40ff90'], ['GOLDEN BAKERY', '#ffd040']];
+    const signs = NEON_SIGNS;
     signs.forEach(([t, c], i) => { const z = -48 + i * 16 + (i === 2 ? 4 : 0); const s = i % 2 && z > -26 ? 1 : -1;   // no east-side building south of z -26: those signs go on the west side
       this.neon(s * 6.98, 4.2 + (i % 3) * 0.6, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, t, c); });
     // a few more kinds, placed by hand above the stalls: lit flex boxes (one with marquee bulbs), projecting
@@ -257,6 +348,35 @@ export class MumbaiMarket {
     }
   }
 
+  // the blocks that close the map: every street ends in a building, an alley or the sea, never in open asphalt.
+  // Placed by hand around the routes the mission uses (lane -> roof stair -> dock road -> yard -> under the line ->
+  // cross lane -> ghat -> godown).
+  perimeter() {
+    const B = (x0, x1, z0, z1, floors, k, face, o = {}) => this.block(x0, x1, z0, z1, { floors, k, face, ...o });
+    // north of the railway: a back street along the viaduct (z -30..-24), blocks with an alley between them, a tall row behind
+    B(-96, 21, -96, -90, 7, 7, [0, 1], { shops: false });
+    B(-96, -74, -90, -30, 6, 8, [0, 1]);
+    B(-74, -58, -90, -30, 4, 9, [[0, 1], [1, 0]]);
+    B(-54, -24, -90, -30, 5, 10, [[0, 1], [-1, 0]]);
+    B(-24, -7, -90, -60, 5, 11, null);
+    B(-7, 21, -90, -64, 6, 2, [0, 1]);   // closes the lane's north end; the alley z -64..-58 turns east to the dock road
+    B(21, 40, -96, -84, 4, 3, [0, 1]);   // end of the dock road
+    B(40, 100, -96, -90, 2, 4, [0, 1], { shops: false });   // godowns behind the container yard
+    // between the viaduct and the cross lane
+    B(-96, -79, -12, 22, 4, 5, [1, 0]);
+    B(54, 76, -13, 3, 3, 0, [[0, 1], [-1, 0]]);
+    B(80, 99, -13, 3, 2, 1, [0, 1]);
+    // south-east
+    B(21, 60, 40, 96, 5, 6, [1, 0]);
+    B(64, 99, 13, 52, 4, 7, [[0, -1], [-1, 0]]);
+    B(64, 99, 56, 96, 6, 8, [[-1, 0], [0, -1]]);
+    // the lane's south end: an alley (z 80..84) runs west to the ghat
+    B(-20, 21, 84, 96, 4, 9, [0, -1]);
+  }
+
+  // a chai stall's kettle: steam puffs when the camera is near
+  steamAt(p) { this.steam.push({ p, acc: Math.random() }); }
+
   // elevated railway: deck on piers, parapets, tracks; stairs east and west
   railway() {
     const R = MUMBAI.rail, M = this.M, scene = this.game.renderer.scene, w = this.game.world, props = this.game.props;
@@ -267,7 +387,7 @@ export class MumbaiMarket {
     const gaps = [MUMBAI.stationW, MUMBAI.stationE].map((S) => [S.x0 - 0.3, S.x1 + 0.3]); let px = x0;
     for (const [g0, g1] of [...gaps, [x1, x1]]) { if (g0 - px > 0.1) props.box(V(g0 - px, 1.1, 0.3), V((px + g0) / 2, R.y + 0.55, cz + (D / 2 - 0.15)), M.conc, { surface: 'concrete', walkable: false }); px = g1; }
     for (let x = x0 + 9; x < x1; x += 18) { const p = new THREE.Mesh(new THREE.BoxGeometry(1.4, R.y - 1, 2.2), M.concDark); p.position.set(x, (R.y - 1) / 2, cz); p.castShadow = true; scene.add(p); w.addBoxCentered(V(x, (R.y - 1) / 2, cz), V(1.4, R.y - 1, 2.2), { surface: 'concrete', walkable: false }); }
-    for (const z of [cz - 1.8, cz - 0.7, cz + 0.7, cz + 1.8]) { const r = new THREE.Mesh(new THREE.BoxGeometry(L, 0.12, 0.08), new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.8, roughness: 0.3 })); r.position.set(cx, R.y + 0.06, z); scene.add(r); }
+    for (const z of [cz - 1.8, cz - 0.7, cz + 0.7, cz + 1.8]) { const r = new THREE.Mesh(new THREE.BoxGeometry(L, 0.12, 0.08), M.railSteel); r.position.set(cx, R.y + 0.06, z); scene.add(r); }
     for (let x = x0; x < x1; x += 30) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 6, 6), M.iron); pole.position.set(x, R.y + 3, R.z0 + 0.3); scene.add(pole); const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, D - 0.6), M.iron); arm.position.set(x, R.y + 5.8, cz); scene.add(arm); }
     // stairs (steps as walkable boxes) from the street up to the deck
     const stair = (S, dir) => { const n = 30; const len = S.z1 - S.z0; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const z = dir > 0 ? S.z0 + t * len : S.z1 - t * len; const h = (i + 1) * (R.y / n); props.box(V(S.x1 - S.x0, h, len / n + 0.02), V((S.x0 + S.x1) / 2, h / 2, z), M.conc, { surface: 'concrete', walkable: true, uvScale: 0.6 }); } };
@@ -275,6 +395,17 @@ export class MumbaiMarket {
     for (const S of [MUMBAI.stationE, MUMBAI.stationW]) {   // sign on two posts at the stair foot
       this.neon((S.x0 + S.x1) / 2, 3.2, S.z1 + 0.3, 0, 'STATION', '#80c0ff');
       for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 6), M.iron); post.position.set((S.x0 + S.x1) / 2 + s * 1.45, 1.8, S.z1 + 0.25); scene.add(post); }
+    }
+    { // beyond the west boundary the line goes on (visual only): deck, parapets, piers, catenary
+      const xa = -760, xb = x0, Lw = xb - xa, mx = (xa + xb) / 2;
+      const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); scene.add(m); };
+      add(new THREE.BoxGeometry(Lw, 1.0, D), M.concDark, mx, R.y - 0.5, cz);
+      for (const s of [-1, 1]) add(new THREE.BoxGeometry(Lw, 1.1, 0.3), M.conc, mx, R.y + 0.55, cz + s * (D / 2 - 0.15));
+      for (const z of [cz - 1.8, cz - 0.7, cz + 0.7, cz + 1.8]) add(new THREE.BoxGeometry(Lw, 0.12, 0.08), this.M.railSteel, mx, R.y + 0.06, z);
+      for (let x = x0 - 9; x > xa; x -= 18) add(new THREE.BoxGeometry(1.4, R.y - 1, 2.2), M.concDark, x, (R.y - 1) / 2, cz);
+      for (let x = x0 - 30; x > xa; x -= 30) { add(new THREE.CylinderGeometry(0.08, 0.08, 6, 6), M.iron, x, R.y + 3, R.z0 + 0.3); add(new THREE.BoxGeometry(0.08, 0.08, D - 0.6), M.iron, x, R.y + 5.8, cz); }
+      // buffer stops at the harbour end of both tracks
+      for (const z of [cz - 1.25, cz + 1.25]) { add(new THREE.BoxGeometry(0.6, 1.1, 2.4), M.rust, x1 - 2.2, R.y + 0.55, z); add(new THREE.BoxGeometry(0.3, 0.3, 2.0), new THREE.MeshStandardMaterial({ color: 0xc83a1a, roughness: 0.6 }), x1 - 2.6, R.y + 0.9, z); }
     }
     for (let x = x0 + 15; x < x1; x += 30) this.anchors.push({ pos: V(x, R.y + 5.4, cz), color: 0xd0e0ff, power: 20, dist: 14 });
   }
@@ -328,11 +459,13 @@ export class MumbaiMarket {
       const stone = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.5, 0.6), M.concDark); stone.position.set(x + 1.2, 0.25, z - 1.4); stone.rotation.x = -0.4; scene.add(stone);
     }
     // drying lines with hanging cloth (sight blockers)
-    const cols = ['#e8e4dc', '#d8d0c0', '#c83a2a', '#2a5aa8', '#e8a020', '#3a8a5a', '#a83a8a', '#f0f0e8'];
+    const cols = ['#e8e4dc', '#d8d0c0', '#f0f0e8', '#e4e8ec', '#d8d4c8', '#ece6d8', '#c8d4e0', '#b83a2a', '#2a5aa8', '#d8a030', '#3a7a5a', '#e8e4dc'];
+    const ghatMats = cols.map((c) => new THREE.MeshStandardMaterial({ map: ghatTex(c), side: THREE.DoubleSide, roughness: 0.95 }));
     for (let z = G.z0 + 1; z < G.z1; z += 4.5) {
       const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, G.x1 - G.x0, 4), M.wire); wire.rotation.z = Math.PI / 2; wire.position.set((G.x0 + G.x1) / 2, 2.6, z); scene.add(wire);
-      for (let x = G.x0 + 1; x < G.x1 - 1; x += 1.3) { if (rnd() < 0.35) continue; const h = 1.2 + rnd() * 0.6; const cl = new THREE.Mesh(new THREE.PlaneGeometry(1.1, h, 1, 3), new THREE.MeshStandardMaterial({ map: clothTex(cols[Math.floor(rnd() * cols.length)]), side: THREE.DoubleSide, roughness: 0.95 }));
-        const p = cl.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getY(i) * 2 + x) * 0.06); cl.geometry.computeVertexNormals();
+      for (let x = G.x0 + 1; x < G.x1 - 1; x += 1.3) { if (rnd() < 0.35) continue; const h = 1.2 + rnd() * 0.6, wd = rnd() < 0.3 ? 0.6 : 1.15; const cl = new THREE.Mesh(new THREE.PlaneGeometry(wd, h, 8, 4), ghatMats[Math.floor(rnd() * cols.length)]);
+        // hung folds: ripples across the width that open out toward the hem, a slight belly in the breeze
+        const p = cl.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), d = (h / 2 - py) / h; p.setZ(i, Math.sin(px * 13 + x) * 0.03 * (0.4 + d) + Math.sin(py * 2 + x) * 0.05 * d); } cl.geometry.computeVertexNormals();
         cl.position.set(x, 2.6 - h / 2, z); cl.rotation.y = (rnd() - 0.5) * 0.2; scene.add(cl); (this.cloths ||= []).push(cl); }
       for (const x of [G.x0, G.x1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), M.wood); p.position.set(x, 1.4, z); scene.add(p); }
     }
@@ -380,5 +513,16 @@ export class MumbaiMarket {
     this.sky.update(dt, this.game.renderer.camera);
     this.updateLights(dt);
     if (this.cloths) for (let i = 0; i < this.cloths.length; i += 3) this.cloths[i].rotation.y = Math.sin(t * 0.8 + i) * 0.12;
+    const cam = this.game.renderer.camera.position;
+    this.backdrop?.update(dt, t, cam);
+    const fx = this.game.effects;
+    if (fx?.smoke) for (const st of this.steam) {
+      if (st.p.distanceToSquared(cam) > 45 * 45) continue;
+      st.acc += dt * 5; while (st.acc > 1) { st.acc -= 1;
+        fx.smoke.spawn({ x: st.p.x + (Math.random() - 0.5) * 0.05, y: st.p.y, z: st.p.z + (Math.random() - 0.5) * 0.05, vx: (Math.random() - 0.5) * 0.15, vy: 0.45 + Math.random() * 0.25, vz: (Math.random() - 0.5) * 0.15,
+          size: 0.12, endSize: 0.9, life: 1.8 + Math.random() * 0.8, alpha: 0.2, endAlpha: 0, r: 0.95, g: 0.93, b: 0.9, fadeIn: 0.15, drag: 0.6 }); }
+    }
+    // a failing tube light or two: mostly on, now and then a stutter
+    for (const tb of this.flicker) { tb.userData.ft = (tb.userData.ft ?? Math.random() * 4) - dt; if (tb.userData.ft < 0) { tb.visible = !tb.visible; tb.userData.ft = tb.visible ? 0.6 + Math.random() * 5 : 0.04 + Math.random() * 0.12; } }
   }
 }
