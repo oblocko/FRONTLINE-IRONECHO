@@ -5,6 +5,7 @@
 // A road leads south from the bridge past a hamlet to the medevac point.
 // The west ford (x ≈ -130) is where the "armoured battalion" is reported.
 import * as THREE from 'three';
+import { HantanBackdrop } from './HantanBackdrop.js';
 import { pbr } from '../../render/TextureFactory.js';
 import { Sky } from '../../render/Sky.js';
 import { Weather } from '../../render/Effects.js';
@@ -75,6 +76,7 @@ export class HantanRiver {
     this.medevac = buildTruck(); g.renderer.scene.add(this.medevac); this.medevac.position.set(1.8, this.hf(1.8, R.evac.z), R.evac.z); this.medevac.rotation.y = 0;
     this.ghosts = this.buildGhostArmor();
     this.weather = new Weather(g.renderer.scene, 'rain', 1.0);
+    this.backdrop = new HantanBackdrop(g, { bounds: R.bounds }); this.backdrop.build(this.sky);
     w.ladders = [];
   }
 
@@ -407,6 +409,7 @@ export class HantanRiver {
     const g = this.game;
     this.sky.update(dt, g.renderer.camera);
     this.weather.update(dt, g.renderer.camera.position);
+    this.backdrop?.update(dt, t, Math.min(1, (this.horizonLight?.intensity || 0) / 3000));
     if (this.waterNormal) { this.waterNormal.offset.x += dt * 0.06; this.waterNormal.offset.y += dt * 0.01; }
     for (const f of this.flares) {
       f.t += dt; f.light.position.addScaledVector(f.vel, dt); f.spr.position.copy(f.light.position);
