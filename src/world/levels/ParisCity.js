@@ -18,6 +18,7 @@ import { Sky } from '../../render/Sky.js';
 import { Weather } from '../../render/Effects.js';
 import { settings } from '../../core/Settings.js';
 import { CityKit, signTexture } from '../CityProps.js';
+import { ParisBackdrop } from './ParisBackdrop.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seedN = 1; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
@@ -189,6 +190,8 @@ export class ParisCity {
     this.atmosphere();
     this.streets();
     this.blocks();
+    g.renderer.camera.far = 2600; g.renderer.camera.updateProjectionMatrix();
+    this.backdrop = new ParisBackdrop(g, { bounds: { minX: -113, maxX: 61, minZ: -129, maxZ: 129 } }); this.backdrop.build();
     this.furniture();
     this.courtyard();
     this.metroEntrance();
@@ -233,7 +236,7 @@ export class ParisCity {
     this.fogOut = new THREE.FogExp2(0x1a1f27, 0.012);
     scene.fog = this.fogOut;
     scene.environment = g.renderer.envMap; scene.environmentIntensity = 0.32;
-    this.sky = new Sky(scene, { zenith: 0x080b12, horizon: 0x2a2a33, stars: 0, sunDir: [0.2, 0.4, -0.8], sunColor: 0x8a8a9a, sunSize: 0.9999 });
+    this.sky = new Sky(scene, { zenith: 0x080b12, horizon: 0x3a3238, groundColor: 0x2c2a33, stars: 0, sunDir: [0.2, 0.4, -0.8], sunColor: 0x8a8a9a, sunSize: 0.9999 });
     this.hemi = new THREE.HemisphereLight(0x6a7488, 0x2a2620, 0.7); scene.add(this.hemi);
     // city glow from above (sodium + LED mix): a soft key from the south-west that casts the shadows
     const key = new THREE.DirectionalLight(0xb8a890, 0.55); const sh = settings.data.graphics.shadows;
@@ -330,6 +333,45 @@ export class ParisCity {
       for (let k = 0; k < 4; k++) { const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x8a4a32, roughness: 0.8 })); pot.position.set(sx + (along ? 0 : (k - 1.5) * 0.5), H + RH + 2.35, sz + (along ? (k - 1.5) * 0.5 : 0)); scene.add(pot); }
     }
     if (shops) this.shopfronts({ cx, cz, W, D, face, along, GF });
+    this.groundFloor({ cx, cz, W, D, face, shops, GF });
+  }
+
+  // ground-floor openings on every side without shops: tall arched windows with iron grilles and,
+  // every fourth bay, a carriage door; an alpha-tested plane 3 cm proud of the base, so the stone stays the block's own
+  groundFloor({ cx, cz, W, D, face, shops, GF }) {
+    const scene = this.game.renderer.scene;
+    const tex = (this.gfTex ||= canvasTex('parisgf', 512, 184, (g, Wc, Hc) => {
+      g.clearRect(0, 0, Wc, Hc); const bay = Wc / 4, ppm = bay / 3.2;
+      for (let b = 0; b < 4; b++) {
+        const x0 = b * bay;
+        if (b === 2) {   // carriage door: 2.6 m x 3.9 m, panelled wood under a stone arch
+          const w = 2.6 * ppm, h = 3.9 * ppm, x = x0 + (bay - w) / 2, y = Hc - h;
+          g.fillStyle = '#d4c9b0'; g.fillRect(x - 6, y - 6, w + 12, h + 6);
+          g.fillStyle = '#2c3a32'; g.fillRect(x, y + w * 0.18, w, h - w * 0.18); g.beginPath(); g.ellipse(x + w / 2, y + w * 0.2, w / 2, w * 0.2, 0, Math.PI, 0); g.fill();
+          g.strokeStyle = '#1a241e'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w / 2, y + 4); g.lineTo(x + w / 2, Hc); g.stroke();
+          for (const yy of [0.35, 0.7]) for (const xx of [0.08, 0.56]) g.strokeRect(x + w * xx, y + h * yy, w * 0.36, h * 0.24);
+          g.fillStyle = '#b89a58'; g.fillRect(x + w / 2 - 8, y + h * 0.55, 5, 5); g.fillRect(x + w / 2 + 3, y + h * 0.55, 5, 5);
+          continue;
+        }
+        const w = 1.3 * ppm, h = 2.9 * ppm, x = x0 + (bay - w) / 2, y = Hc - 0.7 * ppm - h;
+        g.fillStyle = '#d4c9b0'; g.fillRect(x - 5, y - 5, w + 10, h + 10);                          // stone surround
+        g.fillStyle = '#c8bca2'; g.fillRect(x - 9, y + h + 4, w + 18, 6);                             // sill
+        const lit = (b * 7 + 3) % 5 === 0;
+        const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, lit ? '#b08050' : '#2a3036'); gr.addColorStop(1, lit ? '#6a4a30' : '#15191d');
+        g.fillStyle = gr; g.fillRect(x, y + w * 0.3, w, h - w * 0.3); g.beginPath(); g.ellipse(x + w / 2, y + w * 0.3, w / 2, w * 0.3, 0, Math.PI, 0); g.fill();
+        g.strokeStyle = '#3a3630'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w / 2, y + 2); g.lineTo(x + w / 2, y + h); g.moveTo(x, y + h * 0.45); g.lineTo(x + w, y + h * 0.45); g.stroke();
+        g.strokeStyle = '#141414'; g.lineWidth = 2;                                                      // grille over the lower half
+        for (let k = 1; k < 7; k++) { g.beginPath(); g.moveTo(x + k * w / 7, y + h * 0.55); g.lineTo(x + k * w / 7, y + h); g.stroke(); }
+        g.beginPath(); g.moveTo(x, y + h * 0.55); g.lineTo(x + w, y + h * 0.55); g.stroke();
+      }
+    }));
+    const mat = (this.gfMats ||= new Map());
+    for (const [nx, nz, len] of [[1, 0, D], [-1, 0, D], [0, 1, W], [0, -1, W]]) {
+      if (len < 6 || (shops && nx === face[0] && nz === face[1])) continue;
+      const key = Math.round(len * 10); if (!mat.has(key)) { const t = tex.clone(); t.repeat.set(len / 12.8, 1); t.needsUpdate = true; mat.set(key, new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.8 })); }
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(len, GF), mat.get(key));
+      pl.position.set(cx + nx * (W / 2 + 0.03), GF / 2, cz + nz * (D / 2 + 0.03)); pl.rotation.y = Math.atan2(nx, nz); scene.add(pl);
+    }
   }
 
   shopfronts({ cx, cz, W, D, face, along, GF }) {
@@ -684,7 +726,7 @@ export class ParisCity {
   // underground areas: no rain, no sky, close fog
   setUnderground(where) {
     const scene = this.game.renderer.scene; this.under = where || 0;
-    this.weather.points.visible = !where; this.sky.mesh.visible = !where;
+    this.weather.points.visible = !where; this.sky.mesh.visible = !where; if (this.backdrop?.root) this.backdrop.root.visible = !where;
     scene.fog = where ? (this.fogUnder ||= new THREE.FogExp2(0x0c0b0a, 0.03)) : this.fogOut;
     this.hemi.intensity = where === 'archive' ? (this.archiveDark ? 0.04 : 0.16) : where === 'metro' ? 0.35 : 0.7;
     this.key.intensity = where ? 0 : 0.55;
@@ -701,7 +743,7 @@ export class ParisCity {
   update(dt, t) {
     const g = this.game;
     this.sky.update(dt, g.renderer.camera);
-    if (!this.under) this.weather.update(dt, g.renderer.camera.position);
+    if (!this.under) { this.weather.update(dt, g.renderer.camera.position); this.backdrop?.update(dt, t); }
     this.updateLights(dt);
   }
 }
