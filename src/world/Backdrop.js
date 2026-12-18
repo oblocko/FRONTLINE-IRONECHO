@@ -73,6 +73,8 @@ export class Backdrop {
   rnd() { return (this.sd = (this.sd * 16807) % 2147483647) / 2147483647; }
   // plain colour; layer = index into layers, or a haze share given directly
   solid(color, layer) { const key = `${color}|${layer}`; if (!this.solidCache.has(key)) this.solidCache.set(key, hazeMat({ color }, this.layers[layer] ?? layer, this.haze, this.low, this.lowH)); return this.solidCache.get(key); }
+  // a textured material (signs, painted walls) with the same haze treatment
+  texMat(map, layer) { return hazeMat({ map }, this.layers[layer] ?? layer, this.haze, this.low, this.lowH); }
   put(mat, geo) { if (!this.lists.has(mat)) this.lists.set(mat, []); this.lists.get(mat).push(geo.index ? geo.toNonIndexed() : geo); }
 
   // a box whose sides sample the kind's window grid at metre scale from a random offset; top and bottom sample the wall corner

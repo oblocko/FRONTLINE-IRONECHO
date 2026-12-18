@@ -10,6 +10,7 @@ import { settings } from '../../core/Settings.js';
 import { CityKit } from '../CityProps.js';
 import { Facades } from '../Facade.js';
 import { buildTruck } from '../Props.js';
+import { YeonseoBackdrop } from './YeonseoBackdrop.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const CITY = {
@@ -30,6 +31,8 @@ export class YeonseoCity {
     this.atmosphere();
     this.ground();
     this.buildings();
+    g.renderer.camera.far = 3200; g.renderer.camera.updateProjectionMatrix();   // the mountain ring stands at 1.9-2.8 km
+    this.backdrop = new YeonseoBackdrop(g, { bounds: { minX: -86, maxX: 86, minZ: -228, maxZ: 225 }, avoid: [{ minX: 280, maxX: 400, minZ: -60, maxZ: 60 }] }); this.backdrop.build();
     this.streetFurniture();
     this.wrecks();
     this.buildStation();
@@ -240,7 +243,7 @@ export class YeonseoCity {
     g.effects.setSmokeLight(0.85 - v * 0.6);
   }
   update(dt, t) {
-    const g = this.game; this.sky.update(dt, g.renderer.camera);
+    const g = this.game; this.sky.update(dt, g.renderer.camera); this.backdrop?.update(dt, t);
     for (const [i, l] of (this.emergency || []).entries()) l.intensity = 9 * (0.75 + 0.25 * Math.sin(t * 3 + i));
   }
 }

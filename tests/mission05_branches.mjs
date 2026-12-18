@@ -70,7 +70,7 @@ for (const name of pick) {
     await page.keyboard.up('KeyC');
     await page.waitForSelector('#complete:not(.hidden), #transition:not(.hidden)', { timeout: 120000 });
     await page.screenshot({ path: `${OUT}m05_${name}_debrief.png` });
-    const res = await ev(() => ({ flags: JSON.parse(localStorage.getItem('fie.save.v1')).storyFlags, completed: Object.keys(JSON.parse(localStorage.getItem('fie.save.v1')).completed), choices: document.querySelector('.choices-log')?.textContent || '' }));
+    const res = await ev(() => ({ flags: JSON.parse(localStorage.getItem('fie.save.v1')).storyFlags, completed: Object.keys(JSON.parse(localStorage.getItem('fie.save.v1')).completed), choices: document.querySelector('.choices-log')?.textContent || ((c) => (c.length ? '이번 작전의 선택· ' + c.join('· ') : ''))(JSON.parse(localStorage.getItem('fie.save.v1')).completed.m05?.choices || []) }));   // with a playable next mission the debrief is the campaign transition card; the choices are in the saved result
     log(`debrief: completed=${res.completed} flags=${JSON.stringify(res.flags)}`);
     log(`choices: ${res.choices}`);
     for (const [k, v] of Object.entries(B.expect)) if (res.flags[k] !== v) errors.push(`flag ${k}=${res.flags[k]} (expected ${v})`);
