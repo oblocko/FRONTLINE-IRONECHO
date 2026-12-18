@@ -20,6 +20,7 @@ import { settings } from '../../core/Settings.js';
 import { signTexture } from '../CityProps.js';
 import { buildCar } from '../korea/Cars.js';
 import { buildTruck } from '../Props.js';
+import { CorrinBackdrop } from './CorrinBackdrop.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seedN = 31; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
@@ -170,6 +171,7 @@ export class CorrinHead {
     this.tunnel();
     this.flashback();
     this.lightsInit();
+    this.backdrop = new CorrinBackdrop(g); this.backdrop.build();
     g.renderer.camera.far = 2600; g.renderer.camera.updateProjectionMatrix();
   }
 
@@ -821,6 +823,7 @@ export class CorrinHead {
     this.agentT = (this.agentT || 0) - dt;
     if (this.agentT <= 0) { this.agentT = 0.3; for (const a of g.director.agents) a.actor.root.visible = this.areaOf(a.position.x) === this.area; }
     if (this.area === 'ext') {
+      this.backdrop?.update(dt, t);
       const indoor = g.world.isIndoor(cam);
       this.rain.points.visible = this.spray.points.visible = !indoor;
       if (!indoor) { this.rain.update(dt, cam); this.spray.update(dt, cam); }

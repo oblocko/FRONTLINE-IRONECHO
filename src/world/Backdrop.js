@@ -47,6 +47,9 @@ export function windowTex(key, s) {
   });
 }
 
+// soft upper knee for ridge noise: peaks round off instead of flattening into plateaus at the clamp
+const knee = (v) => Math.max(0, v < 0.8 ? v : 0.8 + 0.2 * Math.tanh((v - 0.8) / 0.2));
+
 // basic material: no fog; mixes toward the haze by layer (uK) and more so near the ground
 export function hazeMat(opts, k, haze, low = 0.45, lowH = 35) {
   const m = new THREE.MeshBasicMaterial({ ...opts, fog: false });
@@ -121,7 +124,7 @@ export class Backdrop {
     const n = (a) => 0.5 + 0.28 * Math.sin(a * 3 + seed) + 0.16 * Math.sin(a * 7.3 + seed * 2.1) + 0.09 * Math.sin(a * 17.7 + seed * 3.7) + 0.05 * Math.sin(a * 41 + seed);
     for (let i = 0; i <= seg; i++) {
       const a = from + (to - from) * i / seg, rr = r * (1 + wobble * Math.sin(a * 5 + seed * 1.3));
-      const x = center.x + Math.sin(a) * rr, z = center.z - Math.cos(a) * rr, h = h0 + (h1 - h0) * Math.max(0, Math.min(1, n(a)));
+      const x = center.x + Math.sin(a) * rr, z = center.z - Math.cos(a) * rr, h = h0 + (h1 - h0) * knee(n(a));
       pos.push(x, base, z, x, h, z);
       col.push(c0.r, c0.g, c0.b); const top = snow > 0 && n(a) > 1 - snow ? cs : c0; col.push(top.r, top.g, top.b);
       if (i < seg) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
@@ -129,6 +132,30 @@ export class Backdrop {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
     const k = this.layers[layer] ?? layer; const m = hazeMat({ vertexColors: true, side: THREE.DoubleSide }, k, this.haze, this.low, this.lowH);
     const mesh = new THREE.Mesh(geo.toNonIndexed(), m); mesh.frustumCulled = false; this.root.add(mesh); return mesh;
+  }
+
+  // the same curtain along an open polyline (a coastline, a valley side): pts [[x, z], ...], heights h0..h1 by layered
+  // noise along the line, tapering to `tail` at both ends so the line sinks into the sea / plain instead of ending in a wall
+  ridgeLine({ pts, h0, h1, layer, color, seed = 1, base = -20, tail = 0, step = 12 }) {
+    const pos = [], idx = [], col = []; const c0 = new THREE.Color(color);
+    const n = (u) => 0.5 + 0.3 * Math.sin(u * 0.011 + seed) + 0.17 * Math.sin(u * 0.029 + seed * 2.3) + 0.09 * Math.sin(u * 0.071 + seed * 3.1) + 0.04 * Math.sin(u * 0.19 + seed);
+    let L = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+    let k = 0;
+    for (let i = 0, u = 0; i < seg.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; const m = Math.max(1, Math.round(seg[i] / step));
+      for (let j = (i === 0 ? 0 : 1); j <= m; j++) {
+        const t = j / m, x = ax + (bx - ax) * t, z = az + (bz - az) * t, uu = u + seg[i] * t;
+        const end = Math.min(1, Math.min(uu, L - uu) / 220);   // taper over the last 220 m
+        const h = tail + (h0 + (h1 - h0) * knee(n(uu)) - tail) * (end * end * (3 - 2 * end));
+        pos.push(x, base, z, x, h, z); col.push(c0.r, c0.g, c0.b, c0.r, c0.g, c0.b);
+        if (k > 0) { const q = (k - 1) * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+        k++;
+      }
+      u += seg[i];
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+    const kk = this.layers[layer] ?? layer; const mat = hazeMat({ vertexColors: true, side: THREE.DoubleSide }, kk, this.haze, this.low, this.lowH);
+    const mesh = new THREE.Mesh(geo.toNonIndexed(), mat); mesh.frustumCulled = false; this.root.add(mesh); return mesh;
   }
 
   // a set of fixed light points (street lamps on far roads, windows of a far village...)
