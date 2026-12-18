@@ -65,6 +65,7 @@ try {
     for (let k = 0; k < 3; k++) { await waitInteract('폭약 설치'); await useInteract('폭약 설치'); log('charge ' + (k + 1)); if (k === 0) { await ev(() => { window.__game.timeScale = 1; }); await page.waitForTimeout(3000); await shot('m03_e_charges.png'); await ev(() => { window.__game.timeScale = 3; }); } await killAll(); }
     await ev(() => window.__game.player.teleport({ x: 5.5, y: 0, z: 37.5 }, 0));
     await waitInteract('기폭'); await ev(() => { window.__game.timeScale = 1; }); await page.waitForTimeout(1500); await shot('m03_f_tank.png');
+    for (let i = 0; i < 1500; i++) { const st = await ev(() => document.querySelector('.span-meter .st')?.textContent || ''); if (/중앙 경간 위/.test(st)) break; await ev(() => { const g = window.__game, tk = g.director.vehicles.find((v) => v.hp === 1e9); g.timeScale = tk && tk.position.z < -48 ? 3 : 1; }); if (i % 25 === 0) log('span meter: ' + st + ' ' + JSON.stringify(await ev(() => { const g = window.__game; const tk = g.director.vehicles.find((v) => v.hp === 1e9); return { t: g.timeScale, cp: g.checkpointId, tank: tk && [tk.position.z.toFixed(1), tk.dead, tk.removed], tt: g.time?.toFixed?.(1) }; }))); await page.waitForTimeout(200); }
     await useInteract('기폭', false); await page.waitForTimeout(1800); await shot('m03_g_bridge_blown.png'); log('bridge blown: ' + JSON.stringify(await stats()));
     await ev(() => { window.__game.timeScale = 3; });
     for (let i = 0; i < 200 && (await ev(() => window.__game.checkpointId)) === 'demolition'; i++) { await killAll(); await page.waitForTimeout(2000); }
