@@ -20,6 +20,7 @@ import { buildCar } from '../korea/Cars.js';
 import { wreck } from '../../render/Destruction.js';
 import { Crowd } from '../city/Crowd.js';
 import * as SK from '../city/SignKit.js';
+import { interiorMaterial } from '../../render/InteriorMap.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seedN = 17; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
@@ -118,14 +119,49 @@ const tileTex = () => canvasTex('nytile', 256, 256, (g, W, H) => { g.fillStyle =
 const sootTex = () => canvasTex('nysoot', 256, 256, (g, W, H) => { g.fillStyle = '#4a4642'; g.fillRect(0, 0, W, H); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '120,110,100'},${Math.random() * 0.12})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); } for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(20,18,16,0.2)'; g.fillRect(Math.random() * W, 0, 3 + Math.random() * 10, H); } });
 const screenTex = (k) => canvasTex(`nyscr${k}`, 128, 80, (g, W, H) => { g.fillStyle = ['#0e2238', '#14181c', '#1c2a1e', '#22140e'][k % 4]; g.fillRect(0, 0, W, H); for (let y = 6; y < H - 4; y += 6) { g.fillStyle = `rgba(${k % 2 ? '120,200,255' : '200,230,200'},${0.3 + Math.random() * 0.5})`; g.fillRect(6, y, 20 + Math.random() * 90, 2); } });
 
-// a lit shop interior behind the glass: back shelves, counters, a few people-shaped shadows
-const shopTex = (k) => canvasTex(`nyshop${k % 6}`, 256, 128, (g, W, H) => {
-  const warm = k % 3 !== 1; g.fillStyle = warm ? '#5a4a36' : '#46505a'; g.fillRect(0, 0, W, H);
-  g.fillStyle = warm ? '#e8c890' : '#d8e4ec'; g.fillRect(0, 0, W, 10);
-  for (let y = 22; y < H - 30; y += 18) { g.fillStyle = 'rgba(30,24,18,0.5)'; g.fillRect(8, y, W - 16, 3); for (let x = 10; x < W - 12; x += 7 + Math.random() * 6) { g.fillStyle = `hsl(${Math.random() * 360},${30 + Math.random() * 30}%,${35 + Math.random() * 30}%)`; g.fillRect(x, y - 10, 5, 10); } }
-  g.fillStyle = 'rgba(20,16,12,0.7)'; g.fillRect(W * 0.55, H - 34, W * 0.4, 34);
-  for (let i = 0; i < 2; i++) { const x = 30 + Math.random() * (W - 60); g.fillStyle = 'rgba(10,8,6,0.55)'; g.fillRect(x, H - 60, 14, 60); g.beginPath(); g.arc(x + 7, H - 66, 7, 0, 6.3); g.fill(); }
-  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+// the back wall of a shop seen through its window (drawn into an interior-mapped room, see InteriorMap.js):
+// shelving and goods in the shop's own muted palette, a counter, a menu or poster band at the top
+const SHOP_KIND = { DELI: 'grocery', BAGELS: 'diner', PIZZA: 'diner', PHARMACY: 'pharmacy', 'WINE & SPIRITS': 'wine', FLORIST: 'florist', SHOES: 'clothes', 'DRY CLEANING': 'clothes', 'NAIL SALON': 'salon', BANK: 'office', HARDWARE: 'grocery', OPTICAL: 'pharmacy' };
+const shopTex = (kind, k) => canvasTex(`nyshop_${kind}_${k % 3}`, 512, 256, (g, W, H) => {
+  let q = 7 + k * 131 + kind.length * 17; const R = () => ((q = (q * 16807) % 2147483647) / 2147483647);
+  const pal = { grocery: ['#8a6a40', '#6a7a52', '#9a8a6a', '#7a4a3a', '#5a6a7a', '#b0a080'], pharmacy: ['#d8d8d0', '#9ab0c0', '#c8b8a8', '#7a9aaa', '#e0e0d8'], wine: ['#2a3a24', '#4a2020', '#3a2a1a', '#6a5a3a', '#1c241c'],
+    florist: ['#4a6a34', '#5a7a3a', '#9a4a5a', '#c0a050', '#a8607a'], clothes: ['#3a3a44', '#6a5a4a', '#8a8070', '#4a5462', '#2a2a2a', '#9a8a7a'], diner: ['#8a5a3a', '#c09060', '#6a3a2a'], salon: ['#c8a8b0', '#e0d0d4', '#9a7a8a'], office: ['#4a5058', '#6a7078'] }[kind];
+  const wall = { grocery: '#6a6250', pharmacy: '#c8ccc8', wine: '#4a3a2c', florist: '#5a5a48', clothes: '#7a746a', diner: '#8a7a62', salon: '#d0c4c0', office: '#5a5e62' }[kind];
+  g.fillStyle = wall; g.fillRect(0, 0, W, H);
+  const pick = () => pal[Math.floor(R() * pal.length)];
+  const shade = (c, f) => { const n = parseInt(c.slice(1), 16); const r = Math.min(255, ((n >> 16) & 255) * f) | 0, gg = Math.min(255, ((n >> 8) & 255) * f) | 0, b = Math.min(255, (n & 255) * f) | 0; return `rgb(${r},${gg},${b})`; };
+  if (kind === 'diner' || kind === 'office' || kind === 'salon') {
+    // tiled wall, a menu board / framed prints, a long counter with stools
+    g.fillStyle = 'rgba(255,255,255,0.06)'; for (let y = 0; y < H; y += 12) g.fillRect(0, y, W, 1); for (let x = 0; x < W; x += 12) g.fillRect(x, 0, 1, H);
+    if (kind === 'diner') { g.fillStyle = '#1c1a18'; g.fillRect(40, 20, W - 80, 62); g.fillStyle = '#e8dcc0'; for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) g.fillRect(56 + c * 140, 30 + r * 13, 60 + R() * 50, 4); }
+    else for (let i = 0; i < 3; i++) { g.fillStyle = '#2a2622'; g.fillRect(60 + i * 140, 40, 90, 64); g.fillStyle = pick(); g.fillRect(66 + i * 140, 46, 78, 52); }
+    g.fillStyle = shade(pal[0], 0.6); g.fillRect(20, H - 70, W - 40, 70); g.fillStyle = shade(pal[0], 1.2); g.fillRect(14, H - 74, W - 28, 6);
+    if (kind === 'diner') for (let x = 40; x < W - 40; x += 46) { g.fillStyle = '#c8c0b0'; g.fillRect(x, H - 100, 26, 16); }   // pastry trays on the counter
+    return;
+  }
+  // shelving bays: uprights, shelf boards, goods
+  const bays = 4, bw = W / bays;
+  for (let b = 0; b < bays; b++) {
+    const x0 = b * bw + 6, x1 = (b + 1) * bw - 6;
+    g.fillStyle = shade(wall, 0.7); g.fillRect(x0, 14, x1 - x0, H - 14);
+    for (let y = 38; y < H - 20; y += 40) {
+      g.fillStyle = shade(wall, 1.25); g.fillRect(x0, y, x1 - x0, 4);           // shelf lip
+      let x = x0 + 3;
+      while (x < x1 - 4) {
+        const c = pick();
+        if (kind === 'wine') { const bwid = 6; g.fillStyle = c; g.fillRect(x, y - 28, bwid, 28); g.fillRect(x + 2, y - 34, 2, 6); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 1, y - 26, 1, 20); g.fillStyle = '#d8ccb0'; g.fillRect(x, y - 16, bwid, 6); x += bwid + 2; continue; }
+        if (kind === 'florist') { g.fillStyle = '#3a3630'; g.fillRect(x, y - 14, 18, 14); for (let f = 0; f < 6; f++) { g.fillStyle = R() < 0.4 ? '#4a6a34' : c; g.beginPath(); g.arc(x + 3 + R() * 12, y - 18 - R() * 14, 3 + R() * 2, 0, 6.3); g.fill(); } x += 22; continue; }
+        if (kind === 'clothes') { g.fillStyle = '#8a8a8a'; g.fillRect(x0, y - 36, x1 - x0, 2); const ww = 8 + R() * 6; g.fillStyle = c; g.fillRect(x, y - 34, ww, 30); g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x + ww - 2, y - 34, 2, 30); x += ww + 1; continue; }
+        const ww = 5 + R() * 10, hh = 10 + R() * 16; g.fillStyle = c; g.fillRect(x, y - hh, ww, hh);
+        g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x, y - hh, ww, 2); g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(x + ww - 1.5, y - hh, 1.5, hh);
+        x += ww + (R() < 0.15 ? 6 : 1);
+      }
+    }
+  }
+  // the counter and a person behind it, a strip of signage above the shelves
+  g.fillStyle = 'rgba(20,18,16,0.85)'; g.fillRect(W * 0.58, H - 46, W * 0.36, 46); g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(W * 0.58, H - 46, W * 0.36, 3);
+  if (R() < 0.7) { const x = W * 0.66 + R() * W * 0.18; g.fillStyle = 'rgba(30,26,24,0.9)'; g.fillRect(x, H - 92, 22, 48); g.beginPath(); g.arc(x + 11, H - 100, 10, 0, 6.3); g.fill(); }
+  g.fillStyle = shade(pal[0], 0.5); g.fillRect(0, 0, W, 14);
 });
 
 export class NewYorkTower {
@@ -155,8 +191,10 @@ export class NewYorkTower {
   mats() {
     const M = this.M = {};
     const at = asphaltTex(), wr = wetRough();
-    M.asph = new THREE.MeshStandardMaterial({ map: at, roughnessMap: wr, roughness: 0.45, metalness: 0.2, color: 0x8a8a8c });
-    M.walk = new THREE.MeshStandardMaterial({ map: slabTex(), roughnessMap: wr, roughness: 0.55, metalness: 0.1 });
+    M.asph = new THREE.MeshStandardMaterial({ map: at, roughnessMap: wr, roughness: 0.45, metalness: 0.2, color: 0x8a8a8c, envMap: this.game.renderer.envMap, envMapIntensity: 0.3 });
+    // the shared environment map is a neutral bright room: in the wet puddles it read as a white glare across the
+    // sidewalk at grazing angles, so the wet ground takes only a little of it (the street lights still reflect)
+    M.walk = new THREE.MeshStandardMaterial({ map: slabTex(), roughnessMap: wr, roughness: 0.55, metalness: 0.1, envMap: this.game.renderer.envMap, envMapIntensity: 0.12 });   // (own envMap: the intensity only applies then)
     M.curb = new THREE.MeshStandardMaterial({ color: 0x8a8884, roughness: 0.7 });
     M.conc = pbr('concrete', { color: 0x8a8884, key: 'ny_conc' });
     M.concDark = pbr('concrete', { color: 0x55524e, key: 'ny_concd' });
@@ -442,10 +480,13 @@ export class NewYorkTower {
     const face = x1 > 0 ? x0 : x1; const nx = x1 > 0 ? -1 : 1; const dz = z1 - z0; const n = Math.max(1, Math.floor(dz / 8));
     for (let i = 0; i < n; i++) {
       const zc = z0 + (i + 0.5) * dz / n, len = dz / n - 1.2;
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(len, 3.2), new THREE.MeshStandardMaterial({ color: 0x1a1c1e, map: shopTex(i + Math.floor(rnd() * 4)), emissive: 0xffffff, emissiveMap: shopTex(i + Math.floor(rnd() * 4)), emissiveIntensity: 0.22 + rnd() * 0.18, roughness: 0.12, metalness: 0.3 }));
-      win.position.set(face + nx * 0.03, 2, zc); win.rotation.y = nx > 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(win);
+      const tA = rnd(), tB = rnd(), tC = rnd();   // (keeps the street's random stream where it was)
       const names = ['DELI', 'PHARMACY', 'BAGELS', 'DRY CLEANING', 'WINE & SPIRITS', 'NAIL SALON', 'PIZZA', 'BANK', 'SHOES', 'HARDWARE', 'FLORIST', 'OPTICAL'];
-      const sg = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.8, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(names[Math.floor(rnd() * names.length)], '', ['#1a1a1a', '#6a1a1a', '#1a2a4a', '#2a3a2a'][i % 4], '#f0f0e8'), toneMapped: false }));
+      const name = names[Math.floor(rnd() * names.length)], kind = SHOP_KIND[name];
+      const cool = kind === 'pharmacy' || kind === 'office' || kind === 'salon';
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(len, 3.2), interiorMaterial({ tex: shopTex(kind, i + Math.floor(tA * 3)), w: len, h: 3.2, depth: 4.5 + tB * 2.5, tint: cool ? 0xe8f0f4 : 0xffe4c0, light: 0.95 + tC * 0.35, refl: 0x26282c, seed: i + tA }));
+      win.position.set(face + nx * 0.03, 2, zc); win.rotation.y = nx > 0 ? Math.PI / 2 : -Math.PI / 2; scene.add(win);
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.8, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(name, '', ['#1a1a1a', '#6a1a1a', '#1a2a4a', '#2a3a2a'][i % 4], '#f0f0e8'), toneMapped: false }));
       sg.position.set(face + nx * 0.056, 4.1, zc); sg.rotation.y = win.rotation.y; scene.add(sg);
       const sgb = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.84, len * 0.8 + 0.14), M.black); sgb.position.set(face + nx * 0.026, 4.1, zc); scene.add(sgb);
       const rot = win.rotation.y, at = (o, y, dz = 0) => (g) => { g.position.set(face + nx * o, y, zc + dz); g.rotation.y = rot; g.userData.area = 'street'; scene.add(g); return g; };
@@ -868,6 +909,6 @@ export class NewYorkTower {
     if (this.area === 'street') { this.crowd?.update(dt); this.updateTraffic(dt); }
     if (this.leds && this.area === 'office') for (const l of this.leds) if (Math.random() < dt * 3) l.visible = !l.visible;
     // steam from the street stacks
-    if (this.area === 'street') { this.steamT = (this.steamT || 0) - dt; if (this.steamT <= 0) { this.steamT = 0.25; for (const p of this.steamAt) g.effects.smoke.spawn({ x: p.x, y: 2.5, z: p.z, vx: (Math.random() - 0.3) * 0.6, vy: 1.2 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.4, size: 1.0, endSize: 3.2 + Math.random(), life: 3.5, alpha: 0.35, r: 0.8, g: 0.8, b: 0.8, drag: 0.3 }); } }
+    if (this.area === 'street') { this.steamT = (this.steamT || 0) - dt; if (this.steamT <= 0) { this.steamT = 0.35; for (const p of this.steamAt) g.effects.smoke.spawn({ x: p.x, y: 2.5, z: p.z, vx: (Math.random() - 0.3) * 0.6, vy: 1.2 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.4, size: 1.0, endSize: 3.2 + Math.random(), life: 3.5, alpha: 0.2, r: 0.6, g: 0.6, b: 0.62, drag: 0.3 }); } }
   }
 }
