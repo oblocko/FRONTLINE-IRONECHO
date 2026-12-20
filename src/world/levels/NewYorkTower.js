@@ -21,6 +21,7 @@ import { wreck } from '../../render/Destruction.js';
 import { Crowd } from '../city/Crowd.js';
 import * as SK from '../city/SignKit.js';
 import { interiorMaterial } from '../../render/InteriorMap.js';
+import { NewYorkBackdrop } from './NewYorkBackdrop.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seedN = 17; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
@@ -176,6 +177,7 @@ export class NewYorkTower {
     this.mats();
     this.atmosphere();
     this.skyline();
+    this.backdrop = new NewYorkBackdrop(g, { M: this.M, boxUV, canvasTex, parent: this.skylineGrp, tallTops: this.tallTops }).build();
     this.street();
     this.streetDetail();
     this.towerExterior();
@@ -255,7 +257,7 @@ export class NewYorkTower {
   // ---------------- the city around: one merged mesh per facade type (never batched, moved for the 32F view) ----------------
   skyline() {
     const scene = this.game.renderer.scene, M = this.M; const C = V(35, 0, 0);
-    const per = FAC.map(() => []), roofs = [], fill = FAC.map(() => []), fillRoofs = [];
+    const per = FAC.map(() => []), roofs = [], fill = FAC.map(() => []), fillRoofs = [], dump = FAC.map(() => []), dumpRoofs = []; this.tallTops = [];
     const put = (x, z, w, d, h, k, lists, rl) => {
       const geo = boxUV(w, h, d).translate(x, h / 2, z); lists[k].push(geo);
       rl.push(new THREE.BoxGeometry(w * 0.6, 4 + rnd() * 6, d * 0.6).translate(x + (rnd() - 0.5) * w * 0.2, h + 2, z));   // rooftop plant / water tank
@@ -268,7 +270,10 @@ export class NewYorkTower {
       for (let i = 0; i < n; i++) {
         const w = 18 + rnd() * 22, d = 22 + rnd() * 36, x = gx + 6 + w / 2 + rnd() * (50 - w), z = gz + 6 + d / 2 + rnd() * (70 - d);
         const north = Math.max(0, -z) / 1000; const h = 30 + rnd() * 90 + (rnd() < 0.25 + north * 0.4 ? 80 + rnd() * 220 * (0.5 + north) : 0);
-        put(x, z, w, d, h, Math.floor(rnd() * FAC.length), per, roofs);
+        // the cross-street corridor stays open (the backdrop continues the street there); still drawn from the stream
+        const inCross = z - d / 2 < 76 && z + d / 2 > 4;
+        put(x, z, w, d, h, Math.floor(rnd() * FAC.length), inCross ? dump : per, inCross ? dumpRoofs : roofs);
+        if (!inCross && h > 200) this.tallTops.push(V(x, h, z));
       }
     }
     // the low blocks right around the tower, only shown from the 32nd floor (the street plate has the real ones)
@@ -886,8 +891,8 @@ export class NewYorkTower {
     const out = a !== 'under';
     this.sky.mesh.visible = out; this.skylineGrp.visible = out;
     this.rain.points.visible = a === 'street' || (a === 'office' && this.windIn); this.snow.points.visible = this.rain.points.visible;
-    if (a === 'office') { this.skylineGrp.position.set(OFF_DX, OFF_DY, 0); this.skyFill.visible = true; this.skyGround.visible = true; scene.fog = this.fogHigh; this.hemi.intensity = 0.38; this.key.intensity = 0.2; }
-    else if (a === 'street') { this.skylineGrp.position.set(0, 0, 0); this.skyFill.visible = false; this.skyGround.visible = false; scene.fog = this.fogStreet; this.hemi.intensity = 0.75; this.key.intensity = 0.5; }
+    if (a === 'office') { this.skylineGrp.position.set(OFF_DX, OFF_DY, 0); this.skyFill.visible = true; this.skyGround.visible = true; this.backdrop.ground.visible = false; scene.fog = this.fogHigh; this.hemi.intensity = 0.38; this.key.intensity = 0.2; }
+    else if (a === 'street') { this.skylineGrp.position.set(0, 0, 0); this.skyFill.visible = false; this.skyGround.visible = false; this.backdrop.ground.visible = true; scene.fog = this.fogStreet; this.hemi.intensity = 0.75; this.key.intensity = 0.5; }
     else { scene.fog = this.fogUnder; this.hemi.intensity = 0.12; this.key.intensity = 0; }
     g.audio.setIndoor?.(a === 'street' ? 0 : 1);
     this.poolT = 0;
@@ -897,7 +902,7 @@ export class NewYorkTower {
   update(dt, t) {
     const g = this.game;
     if (!this.area) this.setArea('street');
-    if (this.area !== 'under') this.sky.update(dt, g.renderer.camera);
+    if (this.area !== 'under') { this.sky.update(dt, g.renderer.camera); this.backdrop.update(dt, t); }
     // no sleet indoors (lobby, office until the glass goes)
     if (this.area === 'office') this.rain.points.visible = this.snow.points.visible = !!this.windIn;
     if (this.area === 'street') { const inside = g.world.isIndoor(g.renderer.camera.position); this.rain.points.visible = this.snow.points.visible = !inside; }
