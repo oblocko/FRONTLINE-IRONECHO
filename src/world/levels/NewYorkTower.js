@@ -52,45 +52,73 @@ function canvasTex(key, w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; cache.set(key, t); return t;
 }
-// night facades: 8 bays x 8 floors per tile (24 m x 30.4 m); stone grid, ribbon glass or curtain wall.
-// The emissive map lights offices (warm / cool, some floors dark, some blinds half down).
+// night facades, one 24 m x 30.4 m tile each, in the building types that make a Manhattan street:
+// pre-war brick and limestone apartment houses (double-hung windows with stone lintels and sills, 10 floors per
+// tile), an Art Deco office front (vertical piers, dark spandrels), postwar white brick with ribbon windows, and
+// glass curtain walls (8 office floors per tile). The emissive map lights rooms: warm apartments behind drapes,
+// cool offices, a blue TV here and there, some floors dark.
 const FAC = [
-  { kind: 'stone', wall: '#8a8278', glass: '#1a2028' }, { kind: 'stone', wall: '#6e6a66', glass: '#161c22' },
-  { kind: 'curtain', wall: '#3a4650', glass: '#1c2834' }, { kind: 'curtain', wall: '#2c3036', glass: '#141a20' },
-  { kind: 'ribbon', wall: '#9a9488', glass: '#182028' }, { kind: 'brick', wall: '#6a4a3c', glass: '#1a1a1e' },
+  { kind: 'stone', style: 'limestone', wall: '#a39886', glass: '#161c24', fl: 10 },
+  { kind: 'stone', style: 'deco', wall: '#8a8378', glass: '#141a20', fl: 8 },
+  { kind: 'curtain', wall: '#3a4650', glass: '#1c2834', fl: 8 },
+  { kind: 'curtain', wall: '#2c3036', glass: '#141a20', fl: 8 },
+  { kind: 'ribbon', style: 'whitebrick', wall: '#bdb6a8', glass: '#182028', fl: 10 },
+  { kind: 'brick', wall: '#6a4232', glass: '#16181c', fl: 10 },
 ];
 function nightFacade(k) {
   const f = FAC[k % FAC.length]; const lit = [];
   let s = 1000 + k * 97; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const map = canvasTex(`nyf${k}`, 512, 512, (g, W, H) => {
+    const bw = W / 8, fh = H / f.fl;
     g.fillStyle = f.wall; g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.08})`; g.fillRect(r() * W, r() * H, 2, 2); }
-    const bw = W / 8, fh = H / 8;
-    for (let fl = 0; fl < 8; fl++) {
-      const floorDark = r() < 0.18;
+    // wall surface: brick courses / stone joints / weathering streaks
+    if (f.kind === 'brick' || f.style === 'whitebrick') {
+      for (let y = 0; y < H; y += 4) for (let x = (y / 4) % 2 ? -4 : 0; x < W; x += 8) { const v = (r() - 0.5) * 0.16; g.fillStyle = v > 0 ? `rgba(255,240,220,${v})` : `rgba(0,0,0,${-v})`; g.fillRect(x, y, 7, 3); }
+      g.fillStyle = 'rgba(0,0,0,0.18)'; for (let y = 3; y < H; y += 4) g.fillRect(0, y, W, 1);
+    } else if (f.kind === 'stone') {
+      g.fillStyle = 'rgba(0,0,0,0.1)'; for (let y = 0; y < H; y += 13) { g.fillRect(0, y, W, 1); for (let x = (y / 13) % 2 ? 0 : 24; x < W; x += 48) g.fillRect(x, y, 1, 13); }
+    }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(0,0,0,${0.04 + r() * 0.06})`; g.fillRect(r() * W, r() * H, 1 + r() * 3, 20 + r() * 120); }   // rain streaks
+    for (let fl = 0; fl < f.fl; fl++) {
+      const floorDark = r() < 0.16, y0 = fl * fh;
+      if (f.kind === 'curtain') g.fillStyle = '#2a2e32', g.fillRect(0, y0 + fh * 0.8, W, fh * 0.2);
+      if (f.style === 'deco') { g.fillStyle = '#3e3a34'; g.fillRect(0, y0 + fh * 0.72, W, fh * 0.28); g.strokeStyle = 'rgba(160,150,130,0.35)'; g.lineWidth = 1; for (let x = 0; x < W; x += 16) { g.beginPath(); g.moveTo(x, y0 + fh * 0.76); g.lineTo(x + 8, y0 + fh * 0.94); g.lineTo(x + 16, y0 + fh * 0.76); g.stroke(); } }   // chevron spandrels
+      if (f.style === 'limestone' && fl % 5 === 4) { g.fillStyle = 'rgba(255,248,230,0.22)'; g.fillRect(0, y0 + fh - 5, W, 5); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, y0 + fh, W, 2); }   // belt course
+      if (f.style === 'whitebrick') { const y = y0 + fh * 0.3, h = fh * 0.5; g.fillStyle = '#2a2c30'; g.fillRect(0, y - 2, W, h + 4); }
       for (let b = 0; b < 8; b++) {
         let x, y, w, h;
-        if (f.kind === 'curtain') { x = b * bw + 2; y = fl * fh + 2; w = bw - 4; h = fh * 0.78; }
-        else if (f.kind === 'ribbon') { x = b * bw; y = fl * fh + fh * 0.3; w = bw; h = fh * 0.5; }
-        else { x = b * bw + bw * 0.2; y = fl * fh + fh * 0.18; w = bw * 0.6; h = fh * 0.6; }
+        if (f.kind === 'curtain') { x = b * bw + 2; y = y0 + 2; w = bw - 4; h = fh * 0.78; }
+        else if (f.style === 'whitebrick') { x = b * bw + 2; y = y0 + fh * 0.3; w = bw - 4; h = fh * 0.5; }
+        else if (f.style === 'deco') { x = b * bw + 9; y = y0 + 2; w = bw - 18; h = fh * 0.7 - 2; }
+        else { w = bw * 0.42; h = fh * 0.56; x = b * bw + (bw - w) / 2; y = y0 + fh * 0.2; }
+        if (f.style === 'deco') { g.fillStyle = 'rgba(220,210,190,0.18)'; g.fillRect(b * bw, y0, 7, fh); g.fillRect(b * bw + bw - 2, y0, 2, fh); }   // piers
         g.fillStyle = f.glass; g.fillRect(x, y, w, h);
-        const on = !floorDark && r() < 0.62; const warm = r() < 0.55; const blind = r() < 0.35 ? r() * 0.6 : 0;
-        lit.push({ x, y, w, h, on, warm, blind, dim: 0.55 + r() * 0.45 });
+        const on = !floorDark && r() < (f.kind === 'curtain' || f.style === 'deco' ? 0.58 : 0.5);
+        const tv = r() < 0.08, warm = !tv && r() < (f.fl === 10 ? 0.8 : 0.5), drape = f.fl === 10 && r() < 0.6 ? 0.15 + r() * 0.25 : 0, blind = !drape && r() < 0.3 ? r() * 0.5 : 0;
+        lit.push({ x, y, w, h, on, warm, tv, blind, drape, dim: 0.5 + r() * 0.5 });
         if (blind) { g.fillStyle = 'rgba(180,176,166,0.5)'; g.fillRect(x, y, w, h * blind); }
+        if (drape) { g.fillStyle = ['rgba(150,60,40,0.7)', 'rgba(190,170,130,0.7)', 'rgba(110,40,40,0.7)'][Math.floor(r() * 3)]; g.fillRect(x, y, w * drape, h); g.fillRect(x + w * (1 - drape), y, w * drape, h); }
+        if (f.kind === 'brick' || f.style === 'limestone') {
+          const fr = f.kind === 'brick' ? (r() < 0.5 ? '#d8d2c4' : '#1e1e1e') : '#2a2826';
+          g.fillStyle = fr; g.fillRect(x - 2, y - 2, w + 4, 2); g.fillRect(x - 2, y + h, w + 4, 2); g.fillRect(x - 2, y, 2, h); g.fillRect(x + w, y, 2, h); g.fillRect(x, y + h * 0.48, w, 2);   // frame + meeting rail
+          g.fillStyle = f.kind === 'brick' ? '#b0a690' : '#c8bca4'; g.fillRect(x - 5, y - 8, w + 10, 5); g.fillRect(x - 4, y + h + 2, w + 8, 4);   // lintel, sill
+          g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x - 4, y + h + 6, w + 8, 2);
+          if (r() < 0.14) { g.fillStyle = '#8a8c8e'; g.fillRect(x + 1, y + h * 0.62, w - 2, h * 0.3); g.fillStyle = 'rgba(0,0,0,0.4)'; for (let i = 0; i < 4; i++) g.fillRect(x + 3, y + h * 0.66 + i * 3, w - 6, 1); }   // window AC unit
+        }
         if (f.kind === 'curtain') { g.fillStyle = 'rgba(160,170,180,0.6)'; g.fillRect(x - 2, y, 2, fh); }
+        if (f.style === 'whitebrick') { g.fillStyle = '#9a9890'; g.fillRect(x + w / 2 - 1, y, 2, h); }
       }
-      if (f.kind === 'curtain') { g.fillStyle = '#2a2e32'; g.fillRect(0, fl * fh + fh * 0.8, W, fh * 0.2); }
-      if (f.kind === 'brick') { g.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = fl * fh; y < (fl + 1) * fh; y += 5) g.fillRect(0, y, W, 1); }
     }
   });
   const emissive = canvasTex(`nyfe${k}`, 512, 512, (g, W, H) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     for (const L of lit) {
       if (!L.on) continue;
-      const c = L.warm ? [255, 200, 130] : [200, 225, 255]; const a = L.dim;
+      const c = L.tv ? [120, 160, 255] : L.warm ? [255, 196, 126] : [200, 225, 255]; const a = L.dim;
       const gr = g.createLinearGradient(0, L.y, 0, L.y + L.h); gr.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${a})`); gr.addColorStop(1, `rgba(${c[0] * 0.6 | 0},${c[1] * 0.6 | 0},${c[2] * 0.6 | 0},${a * 0.8})`);
       g.fillStyle = gr; g.fillRect(L.x + 1, L.y + L.h * L.blind + 1, L.w - 2, L.h * (1 - L.blind) - 2);
-      g.fillStyle = `rgba(255,255,250,${a * 0.5})`; g.fillRect(L.x + 1, L.y + 1, L.w - 2, 2);   // ceiling light strip
+      if (L.drape) { g.fillStyle = `rgba(${c[0] * 0.45 | 0},${c[1] * 0.3 | 0},${c[2] * 0.2 | 0},${a})`; g.fillRect(L.x + 1, L.y + 1, L.w * L.drape, L.h - 2); g.fillRect(L.x + L.w * (1 - L.drape) - 1, L.y + 1, L.w * L.drape, L.h - 2); }   // drapes glow through dimmer
+      if (!L.drape && !L.tv) { g.fillStyle = `rgba(255,255,250,${a * 0.45})`; g.fillRect(L.x + 1, L.y + 1, L.w - 2, 2); }   // ceiling light
     }
   });
   return { map, emissive };
@@ -177,7 +205,7 @@ export class NewYorkTower {
     this.mats();
     this.atmosphere();
     this.skyline();
-    this.backdrop = new NewYorkBackdrop(g, { M: this.M, boxUV, canvasTex, parent: this.skylineGrp, tallTops: this.tallTops }).build();
+    this.backdrop = new NewYorkBackdrop(g, { M: this.M, boxUV, canvasTex, parent: this.skylineGrp, tallTops: this.tallTops, fac: FAC }).build();
     this.street();
     this.streetDetail();
     this.towerExterior();
@@ -193,7 +221,21 @@ export class NewYorkTower {
   mats() {
     const M = this.M = {};
     const at = asphaltTex(), wr = wetRough();
-    M.asph = new THREE.MeshStandardMaterial({ map: at, roughnessMap: wr, roughness: 0.45, metalness: 0.2, color: 0x8a8a8c, envMap: this.game.renderer.envMap, envMapIntensity: 0.3 });
+    // what the wet street reflects: a night city (dark sky, the orange glow of the clouds over the city, walls of lit
+    // windows on the horizon, dark ground). The shared bright room map showed up as a white glare on the road.
+    {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d');
+      const sky = x.createLinearGradient(0, 0, 0, 256); sky.addColorStop(0, '#0a0d14'); sky.addColorStop(0.7, '#2a2630'); sky.addColorStop(1, '#5a4438'); x.fillStyle = sky; x.fillRect(0, 0, 1024, 256);
+      x.fillStyle = '#0a0b0d'; x.fillRect(0, 256, 1024, 256);
+      let q = 77; const R = () => ((q = (q * 16807) % 2147483647) / 2147483647);
+      for (let bx = 0; bx < 1024;) { const w = 14 + R() * 40, h = 30 + R() * 120; x.fillStyle = '#101216'; x.fillRect(bx, 256 - h, w, h + 30);
+        for (let wy = 256 - h + 4; wy < 280; wy += 5) for (let wx = bx + 2; wx < bx + w - 2; wx += 4) if (R() < 0.3) { x.fillStyle = R() < 0.7 ? 'rgba(255,196,120,0.9)' : 'rgba(200,220,255,0.8)'; x.fillRect(wx, wy, 2, 2); }
+        bx += w; }
+      for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(255,190,110,0.5)'; x.fillRect(R() * 1024, 284 + R() * 20, 3, 2); }   // street lights down the avenues
+      const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+      const pm = new THREE.PMREMGenerator(this.game.renderer.renderer); M.nightEnv = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose();
+    }
+    M.asph = new THREE.MeshStandardMaterial({ map: at, roughnessMap: wr, roughness: 0.45, metalness: 0.2, color: 0x8a8a8c, envMap: M.nightEnv, envMapIntensity: 1.0 });
     // the shared environment map is a neutral bright room: in the wet puddles it read as a white glare across the
     // sidewalk at grazing angles, so the wet ground takes only a little of it (the street lights still reflect)
     M.walk = new THREE.MeshStandardMaterial({ map: slabTex(), roughnessMap: wr, roughness: 0.55, metalness: 0.1, envMap: this.game.renderer.envMap, envMapIntensity: 0.12 });   // (own envMap: the intensity only applies then)
@@ -226,6 +268,8 @@ export class NewYorkTower {
     M.workGlow = new THREE.MeshBasicMaterial({ color: 0xfff0c8, toneMapped: false });
     M.red = new THREE.MeshBasicMaterial({ color: 0xff2a18, toneMapped: false });
     M.green = new THREE.MeshBasicMaterial({ color: 0x3aff6a, toneMapped: false });
+    M.amber = new THREE.MeshBasicMaterial({ color: 0xffa21a, toneMapped: false });
+    M.lensOff = new THREE.MeshStandardMaterial({ color: 0x14140f, roughness: 0.3 });
     M.yellow = new THREE.MeshStandardMaterial({ color: 0xd8a818, roughness: 0.5, metalness: 0.2 });
     M.rack = new THREE.MeshStandardMaterial({ color: 0x18191c, metalness: 0.5, roughness: 0.4 });
     M.led = new THREE.MeshBasicMaterial({ color: 0x40c0ff, toneMapped: false });
@@ -258,9 +302,27 @@ export class NewYorkTower {
   skyline() {
     const scene = this.game.renderer.scene, M = this.M; const C = V(35, 0, 0);
     const per = FAC.map(() => []), roofs = [], fill = FAC.map(() => []), fillRoofs = [], dump = FAC.map(() => []), dumpRoofs = []; this.tallTops = [];
+    // decoration draws from its own stream so the level's shared one (layout, props) stays as it was
+    let ds = 4242; const dr = () => ((ds = (ds * 16807) % 2147483647) / 2147483647);
+    const tanks = [], tankTops = [], tankLegs = [];
+    const waterTank = (tx, ty, tz) => {   // wooden tank on a steel stand, the rooftop signature of the city
+      const rr = 1.5 + dr() * 0.8; tanks.push(new THREE.CylinderGeometry(rr, rr, 3.4, 10).translate(tx, ty + 2.4 + 1.7, tz));
+      tankTops.push(new THREE.ConeGeometry(rr * 1.06, 1.2, 10).translate(tx, ty + 4.1 + 0.6, tz));
+      for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tankLegs.push(new THREE.BoxGeometry(0.2, 2.4, 0.2).translate(tx + lx * rr * 0.62, ty + 1.2, tz + lz * rr * 0.62));
+    };
+    // returns the height of the highest point (for the aviation light)
     const put = (x, z, w, d, h, k, lists, rl) => {
-      const geo = boxUV(w, h, d).translate(x, h / 2, z); lists[k].push(geo);
-      rl.push(new THREE.BoxGeometry(w * 0.6, 4 + rnd() * 6, d * 0.6).translate(x + (rnd() - 0.5) * w * 0.2, h + 2, z));   // rooftop plant / water tank
+      let tw = w, td = d, top = h;
+      if (h > 150 && dr() < 0.65) {
+        // setback tower: tiers stepping in, the tall ones finished with a crown and some with a spire; masonry types
+        // become the Art Deco front, glass stays glass
+        if (FAC[k].kind !== 'curtain') k = 1;
+        let y = 0; for (const [fh, fw] of [[0.42, 1], [0.68, 0.8], [0.87, 0.62], [1, 0.44]]) { const yy = h * fh; lists[k].push(boxUV(w * fw, yy - y, d * fw).translate(x, (y + yy) / 2, z)); y = yy; tw = w * fw; td = d * fw; }
+        if (dr() < 0.4) { const L = 25 + dr() * 35; rl.push(new THREE.CylinderGeometry(0.25, 1.0, L, 6).translate(x, h + L / 2, z)); top = h + L; }
+      } else lists[k].push(boxUV(w, h, d).translate(x, h / 2, z));
+      rl.push(new THREE.BoxGeometry(tw * 0.6, 4 + rnd() * 6, td * 0.6).translate(x + (rnd() - 0.5) * tw * 0.2, h + 2, z));   // rooftop plant room
+      if (h < 75 && w > 14 && d > 14 && dr() < 0.6) waterTank(x + (w / 2 - 3.5) * (dr() < 0.5 ? -1 : 1), h, z + (d / 2 - 3.5) * (dr() < 0.5 ? -1 : 1));
+      return top;
     };
     // far city: a grid of blocks (street every ~60 / 80 m) with mid- and high-rises; taller toward the north (midtown)
     for (let gx = -900; gx <= 1000; gx += 62) for (let gz = -1000; gz <= 1000; gz += 82) {
@@ -272,19 +334,26 @@ export class NewYorkTower {
         const north = Math.max(0, -z) / 1000; const h = 30 + rnd() * 90 + (rnd() < 0.25 + north * 0.4 ? 80 + rnd() * 220 * (0.5 + north) : 0);
         // the cross-street corridor stays open (the backdrop continues the street there); still drawn from the stream
         const inCross = z - d / 2 < 76 && z + d / 2 > 4;
-        put(x, z, w, d, h, Math.floor(rnd() * FAC.length), inCross ? dump : per, inCross ? dumpRoofs : roofs);
-        if (!inCross && h > 200) this.tallTops.push(V(x, h, z));
+        const nT = tanks.length;
+        const top = put(x, z, w, d, h, Math.floor(rnd() * FAC.length), inCross ? dump : per, inCross ? dumpRoofs : roofs);
+        if (inCross) { tanks.length = tankTops.length = nT; tankLegs.length = nT * 4; }
+        else if (top > 200) this.tallTops.push(V(x, top, z));
       }
     }
     // the low blocks right around the tower, only shown from the 32nd floor (the street plate has the real ones)
+    const t0 = tanks.length;
     for (let gx = -150; gx <= 140; gx += 31) for (let gz = -150; gz <= 150; gz += 41) {
       if (gx + 31 > -15 && gx < 15) continue; if (gx + 31 > 12 && gx < 58 && gz + 41 > -24 && gz < 24) continue;
       const w = 24 + rnd() * 4, d = 34 + rnd() * 4, h = 18 + rnd() * 70; put(gx + 15.5, gz + 20.5, w, d, h, Math.floor(rnd() * FAC.length), fill, fillRoofs);
     }
+    const fillTanks = [tanks.splice(t0), tankTops.splice(t0), tankLegs.splice(t0 * 4)];   // these sit on the 32F-only fill blocks
     const grp = new THREE.Group(); grp.userData.dynamic = true; grp.userData.skyline = true;
     per.forEach((L, k) => { if (!L.length) return; const m = new THREE.Mesh(mergeGeometries(L), M.facade[k]); m.receiveShadow = false; grp.add(m); });
     grp.add(new THREE.Mesh(mergeGeometries(roofs), M.roof));
-    const fillGrp = new THREE.Group(); fill.forEach((L, k) => { if (L.length) fillGrp.add(new THREE.Mesh(mergeGeometries(L), M.facade[k])); }); fillGrp.add(new THREE.Mesh(mergeGeometries(fillRoofs), M.roof)); fillGrp.visible = false; grp.add(fillGrp);
+    const tankWood = M.tankWood ||= new THREE.MeshStandardMaterial({ map: canvasTex('nytank', 128, 64, (g, W, H) => { g.fillStyle = '#5a4434'; g.fillRect(0, 0, W, H); for (let x = 0; x < W; x += 6) { g.fillStyle = `rgba(0,0,0,${0.1 + Math.random() * 0.2})`; g.fillRect(x, 0, 1, H); } g.fillStyle = '#2a2a2a'; for (const y of [10, 32, 54]) g.fillRect(0, y, W, 3); }), roughness: 0.9 });
+    const tankSet = (into, [a, b, c]) => { if (a.length) { into.add(new THREE.Mesh(mergeGeometries(a), tankWood)); into.add(new THREE.Mesh(mergeGeometries(b), M.roof)); into.add(new THREE.Mesh(mergeGeometries(c), M.steel)); } };
+    tankSet(grp, [tanks, tankTops, tankLegs]);
+    const fillGrp = new THREE.Group(); fill.forEach((L, k) => { if (L.length) fillGrp.add(new THREE.Mesh(mergeGeometries(L), M.facade[k])); }); fillGrp.add(new THREE.Mesh(mergeGeometries(fillRoofs), M.roof)); tankSet(fillGrp, fillTanks); fillGrp.visible = false; grp.add(fillGrp);
     // the ground far below for the 32F view: streets as a dark plane with lines of street lights
     const gtex = canvasTex('nyground', 512, 512, (g2, W, H) => { g2.fillStyle = '#202224'; g2.fillRect(0, 0, W, H); g2.fillStyle = '#3a3630'; for (let x = 0; x < W; x += 32) g2.fillRect(x, 0, 6, H); for (let y = 0; y < H; y += 42) g2.fillRect(0, y, W, 6); g2.fillStyle = '#ffc070'; for (let x = 0; x < W; x += 32) for (let y = 0; y < H; y += 10) g2.fillRect(x + 1, y, 2, 2); for (let y = 0; y < H; y += 42) for (let x = 0; x < W; x += 9) g2.fillRect(x, y + 1, 2, 2); });
     gtex.repeat.set(40, 40);
@@ -305,18 +374,29 @@ export class NewYorkTower {
     walk(-160, X.x0 - N.walk, C.z0 - 6, C.z0); walk(-160, X.x0 - N.walk, C.z1, C.z1 + 6); walk(X.x1 + N.walk, 120, C.z0 - 6, C.z0); walk(X.x1 + N.walk, 120, C.z1, C.z1 + 6);
     // lane markings: double yellow centre line, white lane dashes, crosswalks at the cross street
     const mark = (x, z, sx, sz, col) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })); m.position.set(x, 0.012, z); scene.add(m); };
-    for (const s of [-0.12, 0.12]) mark(s, 0, 0.12, 320, 0xc8a020);
-    for (let z = -158; z < 158; z += 9) for (const x of [-4.5, 4.5]) if (z + 3 < C.z0 - 4 || z > C.z1 + 4) mark(x, z, 0.12, 3, 0xd8d8d4);
+    for (let z = -158; z < 158; z += 9) for (const x of [-3.1, 0, 3.1]) if (z + 3 < C.z0 - 4 || z > C.z1 + 4) mark(x, z, 0.12, 3, 0xd8d8d4);
+    for (const [z0, z1] of [[-160, C.z0 - 6], [C.z1 + 6, 160]]) for (const x of [-6.2, 6.2]) mark(x, (z0 + z1) / 2, 0.12, z1 - z0, 0xd8d8d4);
+    for (const [x, z] of [[-1.6, C.z0 - 14], [1.6, C.z0 - 14], [4.6, C.z0 - 14], [-4.6, C.z0 - 14]]) { mark(x, z, 0.18, 2.6, 0xd8d8d4); const hd = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.45, 0), new THREE.Vector2(0.45, 0), new THREE.Vector2(0, 1.1)])).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8d8d4, roughness: 0.6 })); hd.position.set(x, 0.012, z + 1.3); hd.rotation.y = Math.PI; scene.add(hd); }   // straight-ahead arrows
     for (const z of [C.z0 - 2.5, C.z1 + 2.5]) for (let x = -8; x <= 8; x += 1.2) mark(x, z, 0.6, 4, 0xe0e0dc);
     for (let x = -60; x < -14; x += 9) mark(x, (C.z0 + C.z1) / 2, 3, 0.12, 0xd8d8d4);
     // buildings along the avenue (street plate): the west side all the way, the east side north and south of the tower
     const bldg = (x0, x1, z0, z1, h, k, shop = true) => {
-      const W = x1 - x0, D = z1 - z0; const m = new THREE.Mesh(boxUV(W, h - 6, D), M.facade[k]); m.position.set((x0 + x1) / 2, 6 + (h - 6) / 2, (z0 + z1) / 2); m.castShadow = true; scene.add(m);
+      const W = x1 - x0, D = z1 - z0;
+      // tall ones step back above a cornice line (the zoning setback that shapes Manhattan's streets): the street face
+      // rises to the setback, the upper part stands 5 m back from the street and 2 m in from the party walls
+      const sb = h >= 80 ? 6 + 15.2 * Math.max(2, Math.round((h * 0.55 - 6) / 15.2)) : h;
+      const m = new THREE.Mesh(boxUV(W, sb - 6, D), M.facade[k]); m.position.set((x0 + x1) / 2, 6 + (sb - 6) / 2, (z0 + z1) / 2); m.castShadow = true; scene.add(m);
+      let up = null;
+      if (sb < h) {
+        const west = x1 <= 0, ux0 = west ? x0 + 2 : x0 + 5, ux1 = west ? x1 - 5 : x1 - 2, uz0 = D >= 14 ? z0 + 2 : z0, uz1 = D >= 14 ? z1 - 2 : z1;
+        const um = new THREE.Mesh(boxUV(ux1 - ux0, h - sb, uz1 - uz0), M.facade[k]); um.position.set((ux0 + ux1) / 2, sb + (h - sb) / 2, (uz0 + uz1) / 2); um.castShadow = true; scene.add(um);
+        up = { x0: ux0, x1: ux1, z0: uz0, z1: uz1 };
+      }
       // ground floor: stone base with shop windows facing the avenue
       const base = new THREE.Mesh(new THREE.BoxGeometry(W, 6, D), M.granite); base.position.set((x0 + x1) / 2, 3, (z0 + z1) / 2); scene.add(base);
       w.addBox(V(x0, 0, z0), V(x1, h, z1), { surface: 'concrete', walkable: false });
       if (shop) this.shopfronts(x0, x1, z0, z1);
-      (this.bldgs ||= []).push({ x0, x1, z0, z1, h, k });
+      (this.bldgs ||= []).push({ x0, x1, z0, z1, h, k, sb, up });
       const ce = (this.bldgs.length % 2) * 0.012;   // neighbouring cornices overlap at the party walls: alternate sizes so no face is shared
       const cornice = new THREE.Mesh(new THREE.BoxGeometry(W + 0.6 + ce, 0.5 + ce, D + 0.6 + ce), M.concDark); cornice.position.set((x0 + x1) / 2, 6, (z0 + z1) / 2); scene.add(cornice);
     };
@@ -342,7 +422,7 @@ export class NewYorkTower {
     w.addBox(V(R.x0 + 8.2, 0, R.z0), V(R.x0 + 9, 4, R.z1), { surface: 'concrete', walkable: false });
     // street furniture: lamps, signals, hydrants, a newsstand, steam stacks, bins, scaffold, parked cars and cabs
     for (let zz = -150; zz < 160; zz += 26) for (const sx of [-1, 1]) { if (zz > C.z0 - 6 && zz < C.z1 + 6) continue; this.lamp(sx * 10.2, zz + (sx > 0 ? 13 : 0), sx > 0 ? Math.PI : 0); }
-    for (const [x, zz, r] of [[-9.6, C.z0 - 1, 0], [9.6, C.z1 + 1, Math.PI], [9.6, C.z0 - 1, Math.PI], [-9.6, C.z1 + 1, 0]]) this.signal(x, zz, r);
+    for (const [x, zz] of [[-9.6, C.z0 - 1], [9.6, C.z1 + 1], [9.6, C.z0 - 1], [-9.6, C.z1 + 1]]) this.signal(x, zz);
     for (const [x, zz] of [[-10, -96], [10, -60], [-10, 12], [10, 56]]) { props.box(V(0.35, 0.8, 0.35), V(x, 0.55, zz), new THREE.MeshStandardMaterial({ color: 0xa02a1a, roughness: 0.5 }), { surface: 'metal' }); }
     const ns = props.box(V(2.4, 2.6, 1.6), V(-12.6, 1.45, -66), new THREE.MeshStandardMaterial({ color: 0x2a4a3a, roughness: 0.6 }), { surface: 'metal' });
     const nsS = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.5), new THREE.MeshBasicMaterial({ map: signTexture('NEWS', 'COFFEE · LOTTO', '#1a3a2a', '#f0e8c0'), toneMapped: false })); nsS.position.set(-11.38, 2.4, -66); nsS.rotation.y = Math.PI / 2; scene.add(nsS);
@@ -353,8 +433,8 @@ export class NewYorkTower {
     const car = (x, zz, yaw, col, type = 'sedan') => { const c = buildCar(type, { color: col, state: 'clean' }); c.position.set(x, 0, zz); c.rotation.y = yaw; scene.add(c); const sz = c.userData.size; w.addBoxCentered(V(x, 0.75, zz), V(sz.x, 1.5, sz.z), { surface: 'metal', walkable: false }); return c; };
     const cab = 0xe8b818;
     for (const [zz, col, t] of [[-140, cab, 'sedan'], [-126, 0x1a1a1c, 'suv'], [-104, 0x8a8e92, 'sedan'], [-58, cab, 'sedan'], [-20, 0x2a3040, 'van'], [4, cab, 'sedan'], [62, 0x6a1a1a, 'sedan'], [96, cab, 'sedan'], [124, 0xd8d8d4, 'suv']]) car(-7.6, zz, 0, col, t);
-    for (const [zz, col, t] of [[-120, 0xd8d8d4, 'van'], [-88, cab, 'sedan'], [-68, 0x3a3a40, 'sedan'], [58, cab, 'sedan'], [82, 0x2a2a2c, 'suv'], [112, cab, 'sedan']]) car(7.6, zz, Math.PI, col, t);
-    for (const [x, zz, col] of [[-3.2, 102, cab], [-3.2, 112, 0x5a6a7a], [3.2, -132, cab]]) car(x, zz, x < 0 ? 0 : Math.PI, col);
+    for (const [zz, col, t] of [[-120, 0xd8d8d4, 'van'], [-88, cab, 'sedan'], [-68, 0x3a3a40, 'sedan'], [58, cab, 'sedan'], [82, 0x2a2a2c, 'suv'], [112, cab, 'sedan']]) car(7.6, zz, 0, col, t);
+    for (const [x, zz, col] of [[-4.6, 102, cab], [-4.6, 112, 0x5a6a7a], [-4.6, 132, cab]]) car(x, zz, 0, col);
     // the kidnappers' SUV (moved by the mission; no collider)
     this.suv = buildCar('suv', { color: 0x101012, state: 'clean' }); this.suv.userData.dynamic = true; this.suv.position.set(-3.5, 0, -150); this.suv.rotation.y = Math.PI; this.suv.visible = false; scene.add(this.suv);
     // scaffold shed (sidewalk bridge) in front of a west building — very New York
@@ -373,20 +453,26 @@ export class NewYorkTower {
     for (const b of this.bldgs) {
       const face = b.x1 <= 0 ? b.x1 : b.x0, nx = b.x1 <= 0 ? 1 : -1, D = b.z1 - b.z0;
       // pilasters every ~6 m and a cornice every 4 floors on the street face (shallow relief that catches light)
-      for (let z = b.z0 + 0.3; z <= b.z1 - 0.2; z += Math.max(4, D / Math.max(1, Math.round(D / 6)))) relief.push(new THREE.BoxGeometry(0.35, b.h - 6, 0.5).translate(face + nx * 0.17, 6 + (b.h - 6) / 2, z));
-      for (let y = 6 + 15.2; y < b.h - 2; y += 15.2) relief.push(new THREE.BoxGeometry(0.4, 0.35, D).translate(face + nx * 0.2, y, (b.z0 + b.z1) / 2));
-      relief.push(new THREE.BoxGeometry(1.0, 1.2, D + 0.6).translate(face + nx * 0.3, b.h - 0.585, (b.z0 + b.z1) / 2));   // crown cornice
+      for (let z = b.z0 + 0.3; z <= b.z1 - 0.2; z += Math.max(4, D / Math.max(1, Math.round(D / 6)))) relief.push(new THREE.BoxGeometry(0.35, b.sb - 6, 0.5).translate(face + nx * 0.17, 6 + (b.sb - 6) / 2, z));
+      for (let y = 6 + 15.2; y < b.sb - 2; y += 15.2) relief.push(new THREE.BoxGeometry(0.4, 0.35, D).translate(face + nx * 0.2, y, (b.z0 + b.z1) / 2));
+      relief.push(new THREE.BoxGeometry(1.0, 1.2, D + 0.6).translate(face + nx * 0.3, b.sb - 0.585, (b.z0 + b.z1) / 2));   // crown cornice (at the setback on tall ones)
+      if (b.up) {   // the upper part: belt courses and its own crown
+        const U = b.up, uf = nx > 0 ? U.x1 : U.x0, UD = U.z1 - U.z0;
+        for (let y = b.sb + 15.2; y < b.h - 2; y += 15.2) relief.push(new THREE.BoxGeometry(0.4, 0.35, UD).translate(uf + nx * 0.2, y, (U.z0 + U.z1) / 2));
+        relief.push(new THREE.BoxGeometry(0.8, 1.0, UD + 0.4).translate(uf + nx * 0.25, b.h - 0.49, (U.z0 + U.z1) / 2));
+      }
       // fire escapes on the older (stone / brick / ribbon) mid-rises facing the avenue
       if (b.h < 75 && FAC[b.k].kind !== 'curtain' && D >= 16) {
         const zc = (b.z0 + b.z1) / 2 + (rnd() - 0.5) * 4, wid = 6;
-        for (let y = 9.4; y < b.h - 3; y += 3.8) {
+        const fm = 30.4 / FAC[b.k].fl;   // storey height of this facade
+        for (let y = 6 + fm; y < b.h - 3; y += fm) {
           esc.push(new THREE.BoxGeometry(1.2, 0.06, wid).translate(face + nx * 0.6, y, zc));                        // grating
           esc.push(new THREE.BoxGeometry(0.04, 0.9, wid).translate(face + nx * 1.18, y + 0.45, zc));                // railing
           esc.push(new THREE.BoxGeometry(0.04, 0.04, wid).translate(face + nx * 1.18, y + 0.9, zc));
-          for (const dz of [-wid / 2, wid / 2]) esc.push(new THREE.BoxGeometry(1.2, 0.9, 0.04).translate(face + nx * 0.6, y + 0.45, zc + dz));
-          const st = new THREE.BoxGeometry(0.7, 0.05, 5.78); st.rotateX(Math.atan2(3.8, 4.4) * (Math.floor(y / 3.8) % 2 ? 1 : -1)); esc.push(st.translate(face + nx * 0.75, y + 1.9, zc));   // stair to the next level
+          for (const dz of [-wid / 2, wid / 2]) esc.push(new THREE.BoxGeometry(1.14, 0.9, 0.04).translate(face + nx * 0.58, y + 0.45, zc + dz));
+          const st = new THREE.BoxGeometry(0.7, 0.05, Math.hypot(fm, 4.4) - 0.03); st.rotateX(Math.atan2(fm, 4.4) * (Math.round((y - 6) / fm) % 2 ? 1 : -1)); esc.push(st.translate(face + nx * 0.75, y + fm / 2, zc));   // stair to the next level
         }
-        esc.push(new THREE.BoxGeometry(0.5, 2.6, 0.04).translate(face + nx * 0.9, 8.08, zc + wid / 2 - 0.4));        // drop ladder (top tucked under the first grating)
+        esc.push(new THREE.BoxGeometry(0.5, 2.6, 0.04).translate(face + nx * 0.9, 6 + fm - 0.02 - 1.3, zc + wid / 2 - 0.4));        // drop ladder (top tucked under the first grating)
       }
       // wooden water tank on legs on the roof of low and mid buildings
       if (b.h < 80 && rnd() < 0.75) {
@@ -467,7 +553,8 @@ export class NewYorkTower {
     this.lightT = 0;
   }
   updateTraffic(dt) {
-    this.lightT = (this.lightT + dt) % 40; const red = this.lightT > 24;   // avenue green 24 s, red 16 s
+    this.lightT = (this.lightT + dt) % 40; const red = this.lightT > 24;   // avenue green 21 s + amber 3 s, red 16 s
+    this.updateSignals();
     const p = this.game.player.position, stopZ = NY.cross.z0 - 6;
     for (const t of this.cars) {
       let lim = t.vmax;
@@ -535,15 +622,46 @@ export class NewYorkTower {
     this.game.world.addBoxCentered(V(x, 2, z), V(0.26, 4, 0.26), { surface: 'metal', walkable: false });
     this.anchors.push({ pos: V(x + Math.cos(yaw) * 2.2, 7.6, z - Math.sin(yaw) * 2.2), color: 0xffe0b8, power: 22, dist: 20, area: 'street' });
   }
-  signal(x, z, yaw) {
-    const scene = this.game.renderer.scene, M = this.M;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 6, 8), M.steel); pole.position.set(x, 3, z); scene.add(pole);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 6), M.steel); arm.position.set(x - Math.sign(x) * 0.05, 5.8, z); scene.add(arm);
-    for (const dz of [-1.5, 2.5]) {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), new THREE.MeshStandardMaterial({ color: 0x2a2a1a, roughness: 0.6 })); box.position.set(x - Math.sign(x) * 3 + Math.sign(x) * (dz + 1.5) * 0, 5.3, z + (Math.sign(x) > 0 ? -dz : dz)); scene.add(box);
-      const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12), dz > 0 ? M.red : M.green); lamp.position.copy(box.position).add(V(0, dz > 0 ? 0.32 : -0.32, 0.21 * (Math.sign(x) > 0 ? 1 : -1))); if (Math.sign(x) < 0) lamp.rotation.y = Math.PI; scene.add(lamp);
-    }
+  // corner signal: a mast arm over the avenue with a three-lens head facing the downtown traffic, a head on the pole
+  // for the cross street, green street-name blades on top and ONE WAY signs; the lenses follow updateTraffic's cycle
+  signal(x, z) {
+    const scene = this.game.renderer.scene, M = this.M, sx = Math.sign(x);
+    const add = (geo, mat, px, py, pz, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.y = ry; scene.add(m); return m; };
+    add(new THREE.CylinderGeometry(0.11, 0.14, 7.2, 10), M.steel, x, 3.6, z);
+    add(new THREE.BoxGeometry(5.5, 0.12, 0.12), M.steel, x - sx * 2.75, 6.0, z);
+    const house = M.sigHouse ||= new THREE.MeshStandardMaterial({ color: 0x23261c, roughness: 0.55 });
+    const sig = this.sig ||= { ave: [], cross: [] };
+    // the avenue head hangs from the arm end, lenses toward the north (oncoming traffic)
+    const hx = x - sx * 5.0; add(new THREE.BoxGeometry(0.36, 1.0, 0.3), house, hx, 5.44, z);
+    const ave = [0.32, 0, -0.32].map((dy) => add(new THREE.CircleGeometry(0.11, 14), M.lensOff, hx, 5.44 + dy, z - 0.152, Math.PI)); sig.ave.push(ave);
+    // the cross-street head on the pole, facing out along the cross street
+    add(new THREE.BoxGeometry(0.3, 1.0, 0.36), house, x + sx * 0.3, 3.7, z);
+    const cr = [0.32, 0, -0.32].map((dy) => add(new THREE.CircleGeometry(0.11, 14), M.lensOff, x + sx * 0.452, 3.7 + dy, z, sx * Math.PI / 2)); sig.cross.push(cr);
+    // street-name blades (both sides) crossing at the pole top, ONE WAY under them pointing downtown (+z)
+    const blade = (txt) => canvasTex(`nyblade_${txt}`, 256, 48, (g, W, H) => { g.fillStyle = '#0d6a3a'; g.fillRect(0, 0, W, H); g.strokeStyle = '#e8f0e8'; g.lineWidth = 2; g.strokeRect(3, 3, W - 6, H - 6); g.fillStyle = '#f4f8f4'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, W / 2, H / 2 + 1); });
+    const bladeM = (txt) => new THREE.MeshBasicMaterial({ map: blade(txt) });
+    const back = M.bladeBack ||= new THREE.MeshStandardMaterial({ color: 0x0d5a32, roughness: 0.5 });
+    add(new THREE.BoxGeometry(1.7, 0.3, 0.03), back, x, 6.7, z); add(new THREE.BoxGeometry(0.03, 0.3, 1.7), back, x, 7.05, z);
+    const st = M.bladeSt ||= bladeM('W 46 ST'), av = M.bladeAv ||= bladeM('MERCER AV');
+    add(new THREE.PlaneGeometry(1.66, 0.27), st, x, 6.7, z + 0.017); add(new THREE.PlaneGeometry(1.66, 0.27), st, x, 6.7, z - 0.017, Math.PI);
+    add(new THREE.PlaneGeometry(1.66, 0.27), av, x + 0.017, 7.05, z, Math.PI / 2); add(new THREE.PlaneGeometry(1.66, 0.27), av, x - 0.017, 7.05, z, -Math.PI / 2);
+    const oneway = (left) => canvasTex(`nyoneway${left ? 'L' : 'R'}`, 192, 64, (g, W, H) => { g.fillStyle = '#111'; g.fillRect(0, 0, W, H); g.fillStyle = '#f4f4f0'; g.beginPath(); const a = left ? -1 : 1, c = W / 2; g.moveTo(c - a * 80, 22); g.lineTo(c + a * 48, 22); g.lineTo(c + a * 48, 10); g.lineTo(c + a * 88, 32); g.lineTo(c + a * 48, 54); g.lineTo(c + a * 48, 42); g.lineTo(c - a * 80, 42); g.closePath(); g.fill(); g.fillStyle = '#111'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('ONE WAY', c - a * 12, 38); });
+    // a plane facing +x shows its texture's right side toward -z, so that face gets the left-pointing arrow
+    // the board stands beside the pole (clear of it) on a bracket, readable from both directions of the cross street
+    const oz = z + (z < 40 ? 0.62 : -0.62);
+    add(new THREE.BoxGeometry(0.03, 0.32, 0.92), M.lensOff, x, 2.8, oz);
+    add(new THREE.BoxGeometry(0.05, 0.05, 0.2), M.steel, x, 2.8, z + (z < 40 ? 0.21 : -0.21));
+    add(new THREE.PlaneGeometry(0.9, 0.3), M.owL ||= new THREE.MeshBasicMaterial({ map: oneway(true) }), x + 0.017, 2.8, oz, Math.PI / 2);
+    add(new THREE.PlaneGeometry(0.9, 0.3), M.owR ||= new THREE.MeshBasicMaterial({ map: oneway(false) }), x - 0.017, 2.8, oz, -Math.PI / 2);
     this.game.world.addBoxCentered(V(x, 2, z), V(0.26, 4, 0.26), { surface: 'metal', walkable: false });
+  }
+  // lens states: avenue green 0-21 s, amber 21-24, red 24-40; cross street green 24.5-37, amber 37-39.5
+  updateSignals() {
+    if (!this.sig) return; const t = this.lightT, M = this.M;
+    const ave = t < 21 ? 2 : t < 24 ? 1 : 0, cr = t > 24.5 && t < 37 ? 2 : t >= 37 && t < 39.5 ? 1 : 0;
+    const set = (heads, on) => { for (const h of heads) h.forEach((l, i) => { l.material = i === on ? [M.red, M.amber, M.green][i] : M.lensOff; }); };
+    if (ave !== this.sigAve) { this.sigAve = ave; set(this.sig.ave, ave); }
+    if (cr !== this.sigCr) { this.sigCr = cr; set(this.sig.cross, cr); }
   }
 
   // ---------------- Asher Tower: exterior ----------------
