@@ -27,6 +27,7 @@ for (const name of pick) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 3).join('\n')));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push('console: ' + m.text()); });
+  page.on('requestfailed', (r) => { if (!/favicon/.test(r.url()) && !(/\.(mp3|ogg|wav)$/.test(r.url()) && /ABORTED/.test(r.failure()?.errorText || ''))) errors.push('requestfailed: ' + r.url() + ' ' + (r.failure()?.errorText || '')); });
   await page.addInitScript(() => { if (sessionStorage.getItem('init')) return; sessionStorage.setItem('init', 1); localStorage.clear();
     localStorage.setItem('fie.settings.v1', JSON.stringify({ graphics: { preset: 'low', shadows: 'off', textures: 'low', effects: 'low', post: false, renderScale: 0.5 } }));
     localStorage.setItem('fie.save.v1', JSON.stringify({ version: 1, unlocked: ['m01', 'm02', 'm03', 'm04', 'm05'], completed: {}, checkpoint: { missionId: 'm05', checkpointId: 'street', savedAt: Date.now() }, lastMission: 'm05', storyFlags: {} })); });

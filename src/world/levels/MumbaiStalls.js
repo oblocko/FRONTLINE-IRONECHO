@@ -279,3 +279,44 @@ export function shopfrontTex(v) {
   });
   return { map, emissive };
 }
+
+// Auto-rickshaw (generic three-wheeler, no make copied): green body tub, yellow canvas canopy on a black tube
+// frame, single front wheel under a narrow cowl with the headlamp, handlebar and windscreen, driver's seat,
+// rear bench, engine cover at the back. Local +Z = forward. ~2.65 m long, 1.3 m wide, 1.75 m tall.
+const ricMats = {};
+export function autoRickshaw(scene, x, z, rotY, { body = 0x2a6a3a } = {}) {
+  const std = (k, o) => (ricMats[k] ||= new THREE.MeshStandardMaterial(o));
+  const green = std('g' + body, { color: body, roughness: 0.45, metalness: 0.3 }), yellow = std('y', { color: 0xe2b422, roughness: 0.75 }),
+    black = std('b', { color: 0x141414, roughness: 0.55, metalness: 0.4 }), tyre = std('t', { color: 0x161616, roughness: 0.9 }),
+    chrome = std('c', { color: 0xb8bcc0, roughness: 0.3, metalness: 0.8 }), glass = std('gl', { color: 0x1a2228, roughness: 0.05, metalness: 0.5, transparent: true, opacity: 0.55 }),
+    lamp = std('l', { color: 0xfff2d0, emissive: 0x6a5a30, roughness: 0.3 }), seat = std('s', { color: 0x2a1a14, roughness: 0.8 });
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rotY;
+  const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+  const box = (w, h, d, m, px, py, pz) => add(new THREE.BoxGeometry(w, h, d), m, px, py, pz);
+  // wheels: one in front, two at the back (8-inch, r 0.21)
+  const wheel = (px, pz) => { const t = add(new THREE.CylinderGeometry(0.21, 0.21, 0.13, 14).rotateZ(Math.PI / 2), tyre, px, 0.21, pz); add(new THREE.CylinderGeometry(0.12, 0.12, 0.135, 10).rotateZ(Math.PI / 2), chrome, px, 0.21, pz); return t; };
+  wheel(0, 0.98); wheel(-0.6, -0.78); wheel(0.6, -0.78);
+  for (const sx of [-0.1, 0.1]) box(0.04, 0.42, 0.04, black, sx, 0.42, 0.98);   // front fork legs up into the cowl
+  // floor pan and body tub
+  box(1.2, 0.08, 1.96, black, 0, 0.36, -0.18);
+  box(1.26, 0.42, 1.6, green, 0, 0.6, -0.4);                                    // passenger tub (lower sides)
+  box(1.22, 0.5, 0.45, green, 0, 0.65, -1.05);                                  // engine cover at the back
+  box(1.28, 0.06, 0.06, chrome, 0, 0.42, -1.29);                                // rear bumper bar
+  // front cowl: narrow at the nose, rising to the dash; headlamp + mudguard over the front wheel
+  const cowl = new THREE.CylinderGeometry(0.3, 0.42, 0.85, 12, 1, false, -Math.PI / 2, Math.PI); add(cowl, green, 0, 0.78, 0.78);   // rounded nose forward; the dash closes its flat back
+  box(0.84, 0.55, 0.12, green, 0, 0.92, 0.74);                                  // dash panel (cowl back)
+  add(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12).rotateX(Math.PI / 2), lamp, 0, 1.06, 1.08);
+  add(new THREE.CylinderGeometry(0.26, 0.26, 0.17, 12, 1, true, 0, Math.PI).rotateZ(Math.PI / 2), black, 0, 0.21, 0.98);   // mudguard over the top of the front wheel
+  // handlebar, windscreen, wiper
+  box(0.62, 0.03, 0.03, chrome, 0, 1.14, 0.56); box(0.03, 0.2, 0.03, chrome, 0, 1.05, 0.6);
+  box(1.0, 0.62, 0.02, glass, 0, 1.44, 0.82); box(1.04, 0.04, 0.05, black, 0, 1.13, 0.82); box(1.04, 0.04, 0.05, black, 0, 1.76, 0.82);
+  // seats
+  box(0.5, 0.12, 0.42, seat, 0, 0.98, 0.18); box(0.5, 0.3, 0.08, seat, 0, 1.15, -0.04);        // driver
+  box(1.12, 0.14, 0.5, seat, 0, 0.88, -0.75); box(1.12, 0.48, 0.1, seat, 0, 1.2, -1.02);       // rear bench + back
+  // canopy frame posts and the canvas hood (yellow), slightly domed, with the rear panel down to the engine cover
+  for (const [px, pz] of [[-0.6, 0.82], [0.6, 0.82], [-0.6, -1.15], [0.6, -1.15]]) box(0.04, 1.0, 0.04, black, px, 1.3, pz);
+  box(1.26, 0.06, 2.08, yellow, 0, 1.8, -0.16); box(0.9, 0.05, 1.96, yellow, 0, 1.85, -0.16);   // canvas hood, a little domed
+  box(1.22, 0.82, 0.03, yellow, 0, 1.39, -1.16);                                // rear canvas
+  box(1.3, 0.05, 2.1, black, 0, 1.76, -0.16);                                   // canopy rim
+  scene.add(g); return g;
+}

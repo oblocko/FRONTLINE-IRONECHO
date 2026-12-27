@@ -19,6 +19,8 @@ import { Weather } from '../../render/Effects.js';
 import { settings } from '../../core/Settings.js';
 import { CityKit, signTexture } from '../CityProps.js';
 import { ParisBackdrop } from './ParisBackdrop.js';
+import { nightCityEnv } from '../../render/NightEnv.js';
+import { buildCar, TYPES } from '../korea/Cars.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seedN = 1; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
@@ -211,10 +213,12 @@ export class ParisCity {
     M.iron = new THREE.MeshStandardMaterial({ color: 0x1a1d1c, metalness: 0.6, roughness: 0.5 });
     M.green = new THREE.MeshStandardMaterial({ color: 0x26392c, metalness: 0.5, roughness: 0.45 });
     M.rail = new THREE.MeshStandardMaterial({ map: balusterTex(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 });
-    M.slab = new THREE.MeshStandardMaterial({ map: slabTex(), color: 0xb9b6ae, roughness: 0.5, metalness: 0.0 });
+    // wet ground reflects a night city (render/NightEnv.js), not the shared bright room map: that read as white glare / snow
+    const env = nightCityEnv(this.game.renderer.renderer, { seed: 31, glow: '#4a3c3a', skyline: [20, 70], windows: 0.4 });
+    M.slab = new THREE.MeshStandardMaterial({ map: slabTex(), color: 0xb9b6ae, roughness: 0.5, metalness: 0.0, envMap: env, envMapIntensity: 0.7 });
     const at = asphaltTex(); const pr = puddleRough();
-    M.asphalt = new THREE.MeshStandardMaterial({ map: at, roughnessMap: pr, roughness: 0.55, metalness: 0.15, color: 0x8a8a8c });
-    M.cobble = new THREE.MeshStandardMaterial({ map: cobbleTex(), roughnessMap: pr, roughness: 0.6, metalness: 0.1 });
+    M.asphalt = new THREE.MeshStandardMaterial({ map: at, roughnessMap: pr, roughness: 0.55, metalness: 0.15, color: 0x8a8a8c, envMap: env, envMapIntensity: 1.0 });
+    M.cobble = new THREE.MeshStandardMaterial({ map: cobbleTex(), roughnessMap: pr, roughness: 0.6, metalness: 0.1, envMap: env, envMapIntensity: 1.0 });
     M.granite = new THREE.MeshStandardMaterial({ color: 0x77767a, roughness: 0.6 });
     M.tile = new THREE.MeshStandardMaterial({ map: tileTex(), roughness: 0.18, metalness: 0.05 });
     M.lime = new THREE.MeshStandardMaterial({ map: stoneTex(), roughness: 0.95, color: 0xd8ccb6 });
@@ -479,7 +483,15 @@ export class ParisCity {
     this.game.props.box(V(2.6, 2.6, 1.8), V(34, 1.3, -30), M.green, { surface: 'metal' });
     // parked cars along both kerbs (small European hatchbacks), and a few on the boulevard
     const cols = [0x2a3a4a, 0x8a1c1c, 0xb8b8b0, 0x1a1a1a, 0x3a4a3a, 0x6a6a72, 0xd0c8b0, 0x22324a];
-    let ci = 0; const park = (x, z, rot) => this.kit.car({ x, z, rotY: rot, color: cols[ci++ % cols.length], kind: ci % 4 === 0 ? 'suv' : 'sedan' });
+    // generic car set (korea/Cars.js, no real make): a Paris kerb is mostly small hatchbacks and compacts
+    const types = ['hatch', 'compact', 'hatch', 'sedan', 'compact', 'hatch', 'suv'];
+    let ci = 0; const park = (x, z, rot) => {
+      const type = types[ci % types.length], T = TYPES[type]; const g = buildCar(type, { color: cols[ci++ % cols.length], state: 'clean', plate: 'eu' });
+      g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+      const c = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot));
+      g.userData.collider = w.addBoxCentered(V(x, 0.75, z), V((T.W * c + T.L * sn) * 0.92, 1.5, (T.W * sn + T.L * c) * 0.92), { surface: 'metal', cover: true });
+      return g;
+    };
     for (const z of [-100, -92, -40, -32, -6, 2, 30, 38, 62, 70, 86, 104, 112]) park(4.6, z, 0);
     for (const z of [-104, -96, -88, -44, -26, -8, 0, 34, 44, 52, 80, 96, 116]) { if (z > P.alley.z0 - 4 && z < P.alley.z1 + 4) continue; park(-4.6, z, Math.PI); }
     for (const x of [-46, -30, 26, 48]) park(x, -54.2, Math.PI / 2);

@@ -64,6 +64,18 @@ function plateTex() {
   g.fillStyle = '#111'; g.font = 'bold 38px "WenQuanYi Zen Hei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('12가 3456', 128, 30);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+// French / EU plate: white with the blue band (EU stars ring, country letter F) and a regional blue strip, AB-123-CD
+let euPlate = null;
+function plateMatEU() {
+  if (euPlate) return euPlate;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d');
+  g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 256, 56); g.fillStyle = '#1f3f9a'; g.fillRect(0, 0, 26, 56); g.fillRect(230, 0, 26, 56);
+  g.fillStyle = '#f2c400'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.fillRect(13 + Math.cos(a) * 7 - 1, 17 + Math.sin(a) * 7 - 1, 2, 2); }
+  g.fillStyle = '#ffffff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('F', 13, 46); g.font = 'bold 11px sans-serif'; g.fillText('75', 243, 46);
+  g.strokeStyle = '#222'; g.lineWidth = 2; g.strokeRect(1, 1, 254, 54);
+  g.fillStyle = '#111'; g.font = 'bold 34px sans-serif'; g.textBaseline = 'middle'; g.fillText('FV-318-LP', 128, 30);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; euPlate = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 }); return euPlate;
+}
 function taxiTex() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
   g.fillStyle = '#f2f0e6'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#1d3f8a'; g.font = 'bold 40px "WenQuanYi Zen Hei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('개인택시', 128, 34);
@@ -155,12 +167,13 @@ const TYPE_MIX = [['sedan', 28], ['suv', 22], ['hatch', 10], ['compact', 12], ['
 export function carType(rnd = Math.random) { let r = rnd() * 100; for (const [t, w] of TYPE_MIX) { r -= w; if (r <= 0) return t; } return 'sedan'; }
 
 // state: 'clean' | 'dusty' | 'damaged' | 'burnt'. Returns [{ geo, mat }] in car space (front = +x)
-export function carParts(type = 'sedan', { color = 0xa9adb1, state = 'dusty' } = {}) {
+// plate: 'kr' (default) | 'eu'
+export function carParts(type = 'sedan', { color = 0xa9adb1, state = 'dusty', plate = 'kr' } = {}) {
   const m = mats(), G = typeGeo(type);
   const burnt = state === 'burnt', broken = state === 'damaged' || burnt;
   const col = type === 'taxi' ? (color === 0xe6e6e2 ? color : 0xd8822a) : color;
   const pick = { paint: burnt ? m.burnt : paint(col, state !== 'clean'), glass: broken ? m.broken : m.glass, black: m.black, trim: burnt ? m.burnt : m.trim, head: burnt ? m.broken : m.head, tail: burnt ? m.broken : m.tail,
-    amber: burnt ? m.broken : m.amber, plate: burnt ? m.burnt : m.plate, tyre: m.tyre, rim: burnt ? m.burntRim : m.rim, bed: burnt ? m.burnt : m.bed, taxi: m.taxiSign };
+    amber: burnt ? m.broken : m.amber, plate: burnt ? m.burnt : plate === 'eu' ? plateMatEU() : m.plate, tyre: m.tyre, rim: burnt ? m.burntRim : m.rim, bed: burnt ? m.burnt : m.bed, taxi: m.taxiSign };
   return Object.entries(G).map(([k, geo]) => ({ k, geo, mat: pick[k] }));
 }
 export function buildCar(type = 'sedan', opts = {}) {

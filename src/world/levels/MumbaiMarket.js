@@ -17,7 +17,7 @@ import { signTexture } from '../CityProps.js';
 import * as SK from '../city/SignKit.js';
 import { Facades } from '../Facade.js';
 import { MumbaiBackdrop, HAZE } from './MumbaiBackdrop.js';
-import { stall as stallKit, handcart, shopfrontTex, reseedStalls } from './MumbaiStalls.js';
+import { stall as stallKit, handcart, shopfrontTex, reseedStalls, autoRickshaw } from './MumbaiStalls.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 let seedN = 11; const rnd = () => ((seedN = (seedN * 16807) % 2147483647) / 2147483647);
@@ -332,7 +332,7 @@ export class MumbaiMarket {
   }
 
   cross() {
-    // cross lane: buildings to its north/south outside the bazaar, plus a few parked rickshaws (boxes)
+    // cross lane: buildings to its north/south outside the bazaar, plus a few parked auto-rickshaws
     let k = 30; const M = this.M;
     this.block(-70, -20, -14, 7, { floors: 3, k: k++, face: [0, 1] });
     this.block(21, 40, -14, 7, { floors: 4, k: k++, face: [0, 1] });
@@ -340,11 +340,8 @@ export class MumbaiMarket {
     this.block(40, 60, 13, 40, { floors: 3, k: k++ });
     { k++; if (rnd() < 0.7) { rnd(); rnd(); } }   // (a block at -20..-7 / 13..24 sat inside the bazaar block there: removed, random sequence kept)
     for (const [x, z, r] of [[26, 10, 0.2], [32, 9.2, -0.1], [-30, 10.5, 1.5], [-42, 9, 1.7]]) {
-      const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = r; g.userData.dynamic = false;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.5, 2.6), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 })); body.position.y = 1.0; g.add(body);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.2, 2.2), new THREE.MeshStandardMaterial({ color: 0xe8c020, roughness: 0.6 })); top.position.y = 1.85; g.add(top);
-      const nose = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 0.6), new THREE.MeshStandardMaterial({ color: 0x2a6a3a, roughness: 0.6 })); nose.position.set(0, 0.8, 1.5); g.add(nose);
-      this.game.renderer.scene.add(g); this.game.world.addBoxCentered(V(x, 0.9, z), V(1.8, 1.8, 2.8), { surface: 'metal', cover: true });
+      autoRickshaw(this.game.renderer.scene, x, z, r);
+      this.game.world.addBoxCentered(V(x, 0.9, z), V(1.6, 1.8, 2.8), { surface: 'metal', cover: true });
     }
   }
 

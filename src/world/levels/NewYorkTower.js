@@ -20,6 +20,7 @@ import { buildCar } from '../korea/Cars.js';
 import { wreck } from '../../render/Destruction.js';
 import { Crowd } from '../city/Crowd.js';
 import * as SK from '../city/SignKit.js';
+import { nightCityEnv } from '../../render/NightEnv.js';
 import { interiorMaterial } from '../../render/InteriorMap.js';
 import { NewYorkBackdrop } from './NewYorkBackdrop.js';
 
@@ -221,20 +222,8 @@ export class NewYorkTower {
   mats() {
     const M = this.M = {};
     const at = asphaltTex(), wr = wetRough();
-    // what the wet street reflects: a night city (dark sky, the orange glow of the clouds over the city, walls of lit
-    // windows on the horizon, dark ground). The shared bright room map showed up as a white glare on the road.
-    {
-      const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d');
-      const sky = x.createLinearGradient(0, 0, 0, 256); sky.addColorStop(0, '#0a0d14'); sky.addColorStop(0.7, '#2a2630'); sky.addColorStop(1, '#5a4438'); x.fillStyle = sky; x.fillRect(0, 0, 1024, 256);
-      x.fillStyle = '#0a0b0d'; x.fillRect(0, 256, 1024, 256);
-      let q = 77; const R = () => ((q = (q * 16807) % 2147483647) / 2147483647);
-      for (let bx = 0; bx < 1024;) { const w = 14 + R() * 40, h = 30 + R() * 120; x.fillStyle = '#101216'; x.fillRect(bx, 256 - h, w, h + 30);
-        for (let wy = 256 - h + 4; wy < 280; wy += 5) for (let wx = bx + 2; wx < bx + w - 2; wx += 4) if (R() < 0.3) { x.fillStyle = R() < 0.7 ? 'rgba(255,196,120,0.9)' : 'rgba(200,220,255,0.8)'; x.fillRect(wx, wy, 2, 2); }
-        bx += w; }
-      for (let i = 0; i < 40; i++) { x.fillStyle = 'rgba(255,190,110,0.5)'; x.fillRect(R() * 1024, 284 + R() * 20, 3, 2); }   // street lights down the avenues
-      const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
-      const pm = new THREE.PMREMGenerator(this.game.renderer.renderer); M.nightEnv = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose();
-    }
+    // what the wet street reflects: a night city (render/NightEnv.js) — the shared bright room map showed up as a white glare on the road
+    M.nightEnv = nightCityEnv(this.game.renderer.renderer);
     M.asph = new THREE.MeshStandardMaterial({ map: at, roughnessMap: wr, roughness: 0.45, metalness: 0.2, color: 0x8a8a8c, envMap: M.nightEnv, envMapIntensity: 1.0 });
     // the shared environment map is a neutral bright room: in the wet puddles it read as a white glare across the
     // sidewalk at grazing angles, so the wet ground takes only a little of it (the street lights still reflect)
