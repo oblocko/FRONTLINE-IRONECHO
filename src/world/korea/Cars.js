@@ -101,16 +101,16 @@ function typeGeo(type) {
     if (bx !== null) G.trim.push(box(0.09, top - c0[1], 0.05, bx, (top + c0[1]) / 2, sgn * zs((top + c0[1]) / 2)));
     if (type === 'van' || type === 'suv' || type === 'hatch') G.trim.push(box(0.08, top - c0[1] - 0.06, 0.05, (c3[0] + bx) / 2 - 0.1, (top + c0[1]) / 2, sgn * zs((top + c0[1]) / 2)));
     // belt moulding, side skirt, door seams + handles
-    G.trim.push(box(Math.abs(c1[0] - c0[0]), 0.025, 0.02, (c0[0] + c1[0]) / 2, c0[1] - 0.01, sgn * (W / 2 - 0.007)));
-    G.black.push(box(Math.abs(T.axles[1] - T.axles[0]) - T.r * 2.3, 0.08, 0.04, (T.axles[0] + T.axles[1]) / 2, 0.33 + ride, sgn * (W / 2 - 0.017)));
-    if (!T.cab) for (const x of [bx - 0.02, bx + (c1[0] - bx) * 0.98, (c0[0] + bx) / 2 - 0.25]) G.black.push(box(0.012, c0[1] - 0.42 - ride, 0.01, x, (c0[1] + 0.42 + ride) / 2, sgn * (W / 2 + 0.002)));
+    G.trim.push(box(Math.abs(c1[0] - c0[0]), 0.025, 0.02, (c0[0] + c1[0]) / 2, c0[1] - 0.01, sgn * (W / 2 - 0.003)));
+    G.black.push(box(Math.abs(T.axles[1] - T.axles[0]) - T.r * 2.3, 0.08, 0.04, (T.axles[0] + T.axles[1]) / 2, 0.33 + ride, sgn * (W / 2 - 0.012)));
+    if (!T.cab) for (const x of [bx - 0.02, bx + (c1[0] - bx) * 0.98, (c0[0] + bx) / 2 - 0.25]) G.black.push(box(0.012, c0[1] - 0.42 - ride, 0.01, x, (c0[1] + 0.42 + ride) / 2, sgn * (W / 2 + 0.004)));
     for (const x of T.cab ? [2.1] : [bx + 0.35, bx - 0.7]) G.trim.push(box(0.16, 0.03, 0.025, x, c0[1] - 0.12, sgn * (W / 2 + 0.01)));
     // mirror
     G.paint.push(box(0.12, 0.1, 0.18, c1[0] - 0.12, c1[1] + 0.12, sgn * (W / 2 + 0.06)));
     // wheel arch shadows
-    for (const ax of T.axles) { const a = new THREE.CircleGeometry(T.r + 0.07, 8, 0, Math.PI); if (sgn < 0) a.rotateY(Math.PI); a.translate(ax, T.r + ride, sgn * (W / 2 + 0.003)); G.black.push(a); }
+    for (const ax of T.axles) { const a = new THREE.CircleGeometry(T.r + 0.07, 8, 0, Math.PI); if (sgn < 0) a.rotateY(Math.PI); a.translate(ax, T.r + ride, sgn * (W / 2 + 0.008)); G.black.push(a); }
   }
-  G.paint.push(bar(c2, c3, 0, 0.05, W - 0.28));   // roof skin
+  G.paint.push(bar(c2, c3, 0, 0.08, W - 0.28).translate(0, 0.01, 0));   // roof skin: clears the glass house's bevelled top (+0.03) by 2 cm
   // front / rear: bumpers, grille, lights, plates
   const lx = (pts, side) => (side > 0 ? Math.max(...pts.map((p) => p[0])) : Math.min(...pts.map((p) => p[0])));
   const fx = lx(T.lower, 1), rx = T.cab ? -T.L / 2 : lx(T.lower, -1);
@@ -128,6 +128,8 @@ function typeGeo(type) {
   } else {
     // 1-ton truck: ladder frame, flat bed with drop sides, cab back wall
     G.black.push(box(3.4, 0.14, 0.9, -0.75, 0.6, 0));
+    for (const s of [-1, 1]) G.black.push(box(3.4, 0.28, 0.1, -0.75, 0.805, s * 0.38));   // sub-frame sills carry the bed on the ladder frame
+    G.black.push(box(0.14, 0.12, W - 0.2, -2.5, 0.8, 0), box(0.06, 0.14, 0.12, -2.56, 0.69, 0));   // rear under-run bar (lamps) + plate bracket
     G.bed.push(box(3.5, 0.08, W, -0.82, 0.98, 0));
     for (const s of [-1, 1]) G.bed.push(box(3.5, 0.38, 0.04, -0.82, 1.21, s * (W / 2 - 0.02)));
     G.bed.push(box(0.04, 0.38, W, -2.55, 1.21, 0), box(0.06, 1.1, W - 0.1, 0.9, 1.5, 0));
@@ -137,7 +139,7 @@ function typeGeo(type) {
   // wheels: tyre + rim disc with a hub
   for (const ax of T.axles) for (const s of [-1, 1]) {
     const ty = new THREE.CylinderGeometry(T.r, T.r, 0.22, 12); ty.rotateX(Math.PI / 2); ty.translate(ax, T.r + ride, s * (W / 2 - 0.13)); G.tyre.push(ty);
-    const rm = new THREE.CylinderGeometry(T.r * 0.62, T.r * 0.62, 0.23, 8); rm.rotateX(Math.PI / 2); rm.translate(ax, T.r + ride, s * (W / 2 - 0.13)); G.rim.push(rm);
+    const rm = new THREE.CylinderGeometry(T.r * 0.62, T.r * 0.62, 0.24, 8); rm.rotateX(Math.PI / 2); rm.translate(ax, T.r + ride, s * (W / 2 - 0.13)); G.rim.push(rm);
   }
   if (T.taxi) G.taxi.push(box(0.26, 0.18, 0.6, (c2[0] + c3[0]) / 2, top + 0.11, 0));
   // merge each material group (convert to non-indexed so mixed geometry types merge)

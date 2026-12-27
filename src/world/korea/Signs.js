@@ -118,10 +118,10 @@ export function boxSign(name, sub, cols, w, h, { style = 'plain', lit = false, d
 export function channelSign(text, fg, h, { outline = null, raceway = '#3a3a3a', lit = false } = {}) {
   const g = new THREE.Group(); const { tex, aspect } = lettersTexture(text, fg, outline);
   const w = h * aspect;
-  if (raceway) { const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, h * 0.22, 0.12), new THREE.MeshStandardMaterial({ color: raceway, roughness: 0.6, metalness: 0.4 })); bar.position.z = 0.06; g.add(bar); }
+  if (raceway) { const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, h * 0.22, 0.125), new THREE.MeshStandardMaterial({ color: raceway, roughness: 0.6, metalness: 0.4 })); bar.position.z = 0.0625; /* letters stand 1.5 cm off the raceway */ g.add(bar); }
   const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.35, roughness: 0.4, emissiveMap: lit ? tex : null, emissive: lit ? 0xffffff : 0, emissiveIntensity: lit ? 0.5 : 0, side: THREE.DoubleSide });
   // three stacked planes give the letters a little thickness
-  for (const z of [0.14, 0.19]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), z < 0.19 ? new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.35, color: 0x555555, roughness: 0.6 }) : m); p.position.z = z; g.add(p); }
+  for (const z of [0.14, 0.17]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), z < 0.17 ? new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.35, color: 0x555555, roughness: 0.6 }) : m); p.position.z = z; g.add(p); }
   g.userData.width = w; return g;
 }
 export function verticalSign(text, bg, fg, w = 0.6, h = 2.6) {

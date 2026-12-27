@@ -11,6 +11,8 @@ import { CityKit } from '../CityProps.js';
 import { Facades } from '../Facade.js';
 import { buildTruck } from '../Props.js';
 import { YeonseoBackdrop } from './YeonseoBackdrop.js';
+import { YeonseoStreet } from './YeonseoStreet.js';
+import { buildCar, TYPES, carColor } from '../korea/Cars.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const CITY = {
@@ -34,6 +36,7 @@ export class YeonseoCity {
     g.renderer.camera.far = 3200; g.renderer.camera.updateProjectionMatrix();   // the mountain ring stands at 1.9-2.8 km
     this.backdrop = new YeonseoBackdrop(g, { bounds: { minX: -86, maxX: 86, minZ: -228, maxZ: 225 }, avoid: [{ minX: 280, maxX: 400, minZ: -60, maxZ: 60 }] }); this.backdrop.build();
     this.streetFurniture();
+    this.street = new YeonseoStreet(g, this); this.street.build(this.rows, C);
     this.wrecks();
     this.buildStation();
     this.buildOverpass(165);
@@ -71,13 +74,12 @@ export class YeonseoCity {
       g.world.addBoxCentered(m.position, V(C.walk, 0.15, z1 - z0), { surface: 'concrete', cover: false });
     }
     // road markings
-    k.laneLine(0, C.bounds.minZ, C.bounds.maxZ, { dashed: false, color: 0xd8b020, width: 0.25 });
-    for (const x of [-6, 6]) k.laneLine(x, C.bounds.minZ, C.bounds.maxZ);
+    // centre line, lane dashes, stop lines and the side streets' paint: YeonseoStreet.roadPaint
     for (const z of C.cross) { k.crosswalk(0, z - 9, 22, false); k.crosswalk(0, z + 9, 22, false); }
   }
 
   buildings() {
-    const C = CITY, k = this.kit; let seed = 3;
+    const C = CITY, k = this.kit; let seed = 3; this.rows = [];
     k.facades = new Facades(this.game, 'korea');
     const spans = [[-218, -127], [-113, -47], [-33, 33], [47, 113], [127, 215]];
     for (const [z0, z1] of spans) for (const side of [-1, 1]) {
@@ -98,7 +100,7 @@ export class YeonseoCity {
           const nb = row[j]; const gap = !nb || Math.abs(nb.z - b.z) > (nb.d + b.d) / 2 + 2;
           if (gap) faces.push({ n: [0, dz], startFloor: 1 }); else if (nb.h < b.h - 3) faces.push({ n: [0, dz], minY: nb.h + 1.5 });
         }
-        k.building({ ...b, faces });
+        k.building({ ...b, faces }); this.rows.push({ ...b, side });
       });
     }
     // cross-street backdrops & barricade walls closing the side streets
@@ -115,9 +117,10 @@ export class YeonseoCity {
     const g = this.game, p = g.props, k = this.kit, C = CITY;
     for (let z = -210; z < 215; z += 26) {
       if (C.cross.some((c) => Math.abs(z - c) < 10)) continue;
-      p.streetLamp(-13.5, z, { on: false }); p.streetLamp(13.5, z + 13, { on: false });
+      if (!C.cross.some((c) => Math.abs(z - (c + 12.6)) < 3)) p.streetLamp(-13.5, z, { on: false });   // clear of the signal poles
+      if (!C.cross.some((c) => Math.abs(z + 13 - (c - 12.6)) < 3)) p.streetLamp(13.5, z + 13, { on: false });
     }
-    for (const z of C.cross) { k.trafficLight(-13.5, z - 8, 0); k.trafficLight(13.5, z + 8, Math.PI); }
+    // signals: YeonseoStreet.signals (far-side mast arms over the lanes)
     k.busShelter(-14.2, 66, Math.PI / 2); k.busShelter(14.2, -70, -Math.PI / 2);
     p.bareTrees([-150, -95, -60, 0, 60, 90, 150, 180].flatMap((z) => [{ x: -14.4, z, s: 0.8 }, { x: 14.4, z: z + 9, s: 0.8 }]).filter((t) => !C.cross.some((c) => Math.abs(t.z - c) < 9) && !(t.x > 0 && Math.abs(t.z - 22) < 8)));
     this.exit = k.subwayEntrance(C.stationExit.x, C.stationExit.z, Math.PI / 2 * 0, '연서역 3번 출구');
@@ -132,8 +135,17 @@ export class YeonseoCity {
   }
 
   wrecks() {
-    const k = this.kit, colors = [0x9aa0a6, 0x2a2d33, 0xd8d8d4, 0x6a1a1a, 0x1f3a6a, 0x5a5a52, 0xb8b0a0];
-    let i = 0; const car = (x, z, rot, opts = {}) => k.car({ x, z, rotY: rot, color: colors[i++ % colors.length], kind: i % 3 === 0 ? 'suv' : 'sedan', ...opts });
+    // Korean street cars (korea/Cars.js): the mix of a Korean avenue — sedans, SUVs, hatchbacks, a van, a taxi, a 1-ton truck
+    const scene = this.game.renderer.scene, world = this.game.world; let r = 902, i = 0; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const mix = ['sedan', 'suv', 'sedan', 'hatch', 'compact', 'suv', 'van', 'sedan', 'taxi', 'truck', 'sedan', 'hatch', 'suv'];
+    const car = (x, z, rot, { wrecked = false, dynamic = false } = {}) => {
+      const type = mix[i++ % mix.length], T = TYPES[type];
+      const g = buildCar(type, { color: carColor(rnd), state: wrecked ? 'burnt' : rnd() < 0.3 ? 'damaged' : 'dusty' });
+      g.position.set(x, 0, z); g.rotation.y = rot; g.userData.dynamic = dynamic; if (wrecked) g.rotation.z = (rnd() - 0.5) * 0.06; scene.add(g);
+      const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
+      g.userData.collider = world.addBoxCentered(V(x, 0.75, z), V((T.W * c + T.L * s) * 0.92, 1.5, (T.W * s + T.L * c) * 0.92), { surface: 'metal', cover: true });
+      return g;
+    };
     // northern traffic jam (truck must stop here)
     this.jamCar = car(-1.8, -112, 0.35, { dynamic: true }); car(4.5, -114, -0.2); car(-7.5, -109, 0.1); car(8.5, -118, 0.6, { wrecked: true });
     car(-9, -128, 0.05); car(9.5, -100, Math.PI + 0.1); car(-3, -98, Math.PI - 0.05);
