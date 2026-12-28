@@ -151,6 +151,56 @@ function beamMaterial(color, opacity, length) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 }
 
+// ---------------- plant equipment ----------------
+// vertical seawater pump: skid, volute casing with suction/discharge nozzles, lantern + coupling, finned TEFC motor
+function buildPump(scene, M, x, z) {
+  const steel = [], motor = [], casing = [], bolts = [];
+  const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  // volute: a fat drum with rounded rims, the suction eye toward -x, the discharge flange toward +x (into the header)
+  casing.push(lathe([[0, 0.62], [0.62, 0.62], [0.8, 0.7], [0.86, 0.85], [0.86, 1.35], [0.8, 1.5], [0.6, 1.58], [0.34, 1.6], [0.34, 1.7], [0, 1.7]]).translate(x, 0, z));
+  casing.push(new THREE.CylinderGeometry(0.3, 0.3, 0.7, 18).rotateZ(Math.PI / 2).translate(x + 1.05, 1.1, z));        // discharge nozzle
+  casing.push(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 22).rotateZ(Math.PI / 2).translate(x + 1.42, 1.1, z));     // its flange
+  casing.push(new THREE.CylinderGeometry(0.34, 0.3, 0.5, 18).rotateZ(Math.PI / 2).translate(x - 1.0, 1.0, z));        // suction bell
+  casing.push(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 22).rotateZ(Math.PI / 2).translate(x - 1.26, 1.0, z));
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; bolts.push(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 6).rotateZ(Math.PI / 2).translate(x + 1.42, 1.1 + Math.sin(a) * 0.36, z + Math.cos(a) * 0.36)); bolts.push(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 6).rotateZ(Math.PI / 2).translate(x - 1.26, 1.0 + Math.sin(a) * 0.4, z + Math.cos(a) * 0.4)); }
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; bolts.push(new THREE.CylinderGeometry(0.028, 0.028, 0.1, 6).translate(x + Math.cos(a) * 0.74, 1.6, z + Math.sin(a) * 0.74)); }   // cover bolts
+  // feet + anchor bolts on the skid
+  for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) { steel.push(new THREE.BoxGeometry(0.3, 0.4, 0.22).translate(x + dx, 0.45, z + dz)); bolts.push(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 6).translate(x + dx, 0.31, z + dz)); }
+  // lantern (motor stand) with two open windows, the shaft and coupling inside
+  steel.push(lathe([[0.3, 1.7], [0.42, 1.72], [0.42, 1.78], [0.32, 1.8], [0.32, 2.3], [0.46, 2.34], [0.46, 2.4], [0.3, 2.42]], 20).translate(x, 0, z));
+  for (const a of [0, Math.PI]) steel.push(new THREE.BoxGeometry(0.08, 0.5, 0.22).translate(Math.cos(a) * 0.32, 2.05, Math.sin(a) * 0.32).rotateY(Math.PI / 2).translate(x, 0, z));
+  // motor: end bell, ribbed frame, fan cowl, terminal box, lifting eyes
+  motor.push(lathe([[0, 2.42], [0.5, 2.42], [0.56, 2.48], [0.56, 3.5], [0.5, 3.56], [0.52, 3.58], [0.52, 3.92], [0.44, 3.98], [0, 3.98]]).translate(x, 0, z));
+  for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; motor.push(new THREE.BoxGeometry(0.11, 1.0, 0.025).translate(0.6, 0, 0).rotateY(a).translate(x, 3.0, z)); }
+  motor.push(new THREE.BoxGeometry(0.34, 0.3, 0.3).translate(x + 0.2, 3.1, z + 0.66));                       // terminal box
+  steel.push(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 8).rotateZ(Math.PI / 2).translate(x + 0.2, 2.82, z + 0.66).rotateZ(0));   // conduit stub
+  for (const a of [0.6, 0.6 + Math.PI]) motor.push(new THREE.TorusGeometry(0.07, 0.02, 6, 12).translate(Math.cos(a) * 0.4, 4.02, Math.sin(a) * 0.4).translate(x, 0, z));
+  const add = (list, mat) => { const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mat); m.castShadow = true; m.receiveShadow = true; scene.add(m); };
+  add(casing, M.pipe); add(motor, M.pipeG); add(steel, M.steel); add(bolts, M.bolt);
+  // nameplate + rotation arrow on the casing
+  const np = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.18), new THREE.MeshBasicMaterial({ map: signTexture('SWP-' + (z < -1 ? 1 : z > 1 ? 3 : 2), '450 kW · 1480 rpm', '#c8c8c0', '#202020'), toneMapped: false }));
+  np.position.set(x + 0.2, 3.1, z + 0.812); scene.add(np);
+}
+// a long flanged line on saddles: flange pairs every 6 m, bolt rings, painted flow labels
+function runPipe(scene, M, x0, x1, y, z, r, label) {
+  const body = [], fl = [], bolts = [], sad = [];
+  body.push(new THREE.CylinderGeometry(r, r, x1 - x0, 20, 1, true).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, y, z));
+  for (let x = x0 + 3; x < x1 - 1; x += 6) {
+    fl.push(new THREE.CylinderGeometry(r + 0.09, r + 0.09, 0.07, 24).rotateZ(Math.PI / 2).translate(x - 0.036, y, z));
+    fl.push(new THREE.CylinderGeometry(r + 0.09, r + 0.09, 0.07, 24).rotateZ(Math.PI / 2).translate(x + 0.036, y, z));
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; bolts.push(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 6).rotateZ(Math.PI / 2).translate(x, y + Math.sin(a) * (r + 0.05), z + Math.cos(a) * (r + 0.05))); }
+    // saddle support 1.5 m off the flange: a steel cradle down to the floor (or to the lower line)
+    const sx = x + 1.5, foot = y < 1.5 ? 0 : 0.9 + 0.62;
+    sad.push(new THREE.BoxGeometry(0.16, Math.max(0.05, y - r - foot), r * 1.6).translate(sx, (y - r + foot) / 2, z));
+    sad.push(new THREE.BoxGeometry(0.2, 0.08, r * 1.9).translate(sx, y - r * 0.82, z));
+  }
+  const mk = (list, mat) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mat); m.receiveShadow = true; scene.add(m); };
+  mk(body, M.pipe); mk(fl, M.pipe); mk(bolts, M.bolt); mk(sad, M.steel);
+  // flow labels on the walkway side every 18 m
+  const tex = signTexture(label, '', '#e8e4d0', '#1a1a1a');
+  for (let x = x0 + 9; x < x1 - 2; x += 18) { const lb = new THREE.Mesh(new THREE.PlaneGeometry(r * 2.2, r * 0.36), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 })); lb.position.set(x, y, z - r - 0.004); lb.rotation.y = Math.PI; scene.add(lb); }
+}
+
 export class CorrinHead {
   constructor(game) { this.game = game; this.anchors = []; this.area = null; this.areaMeshes = null; this.alarm = false; this.gas = 0; this.waterLevel = CH.WL_RUN; this.under = false; this.flashT = 8; this.time = 0; }
 
@@ -210,8 +260,10 @@ export class CorrinHead {
     M.desk = new THREE.MeshStandardMaterial({ color: 0x6a6e70, roughness: 0.5 });
     M.screen = [0, 1, 2].map((k) => new THREE.MeshBasicMaterial({ map: screenTex(k), toneMapped: false }));
     M.white = new THREE.MeshStandardMaterial({ color: 0xd8dcd8, roughness: 0.6 });
-    M.pipe = new THREE.MeshStandardMaterial({ color: 0x3a5a6a, roughness: 0.5, metalness: 0.4 });
-    M.pipeG = new THREE.MeshStandardMaterial({ color: 0x4a6a3a, roughness: 0.5, metalness: 0.4 });
+    // painted plant steel (chipped paint, dust) instead of flat plastic colour: seawater lines blue-grey, motors green
+    M.pipe = pbr('paintedMetal', { color: 0x86aef0, repeat: [2, 2], key: 'ch_pipe' });
+    M.pipeG = pbr('paintedMetal', { color: 0xb4d49a, repeat: [1, 1], key: 'ch_motor' });
+    M.bolt = new THREE.MeshStandardMaterial({ color: 0x8a8a84, roughness: 0.45, metalness: 0.8 });
     M.tunnel = pbr('concrete', { color: 0x6a6a64, key: 'ch_tun' });
     M.snow = pbr('snowground', { color: 0xc8ccd4, key: 'ch_snow' });
   }
@@ -689,14 +741,16 @@ export class CorrinHead {
     // pumps (three motors on volutes), the intake grilles, the control panel
     for (const z of [-4, 0, 4]) {
       props.box(V(2.8, 0.25, 2.4), V(R.x0 + 4, 0.13, z), M.steel, { surface: 'metal' });
-      const vol = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.9, 20).rotateX(Math.PI / 2), M.pipe); vol.position.set(R.x0 + 4, 1.1, z); scene.add(vol);
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.7, 12), M.steel); neck.position.set(R.x0 + 4, 2.0, z); scene.add(neck);
-      const mot = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 16), M.pipeG); mot.position.set(R.x0 + 4, 3.0, z); scene.add(mot);
-      for (let k = 0; k < 8; k++) { const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.14), M.pipeG); const a = k / 8 * Math.PI * 2; fin.position.set(R.x0 + 4 + Math.cos(a) * 0.58, 3.0, z + Math.sin(a) * 0.58); fin.rotation.y = -a; scene.add(fin); }
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 0.25, 16), M.steel); cap.position.set(R.x0 + 4, 3.78, z); scene.add(cap);
-      const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 6, 14).rotateZ(Math.PI / 2), M.pipe); pp.position.set(R.x0 + 8, 1.1, z); scene.add(pp);
-      for (const dx of [5.6, 9.6]) { const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.1, 14).rotateZ(Math.PI / 2), M.steel); fl.position.set(R.x0 + dx, 1.1, z); scene.add(fl); }
-      const valve = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 16), M.redLamp.clone()); valve.material = new THREE.MeshStandardMaterial({ color: 0x8a1a14, roughness: 0.5 }); valve.position.set(R.x0 + 7, 1.9, z); valve.rotation.x = Math.PI / 2; scene.add(valve); const vst = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), M.steel); vst.position.set(R.x0 + 7, 1.7, z); scene.add(vst);
+      buildPump(scene, M, R.x0 + 4, z);
+      // discharge: a short run with a gate valve, then an elbow down through a floor sleeve into the culvert
+      const X0 = R.x0 + 5.46, X1 = R.x0 + 7.9, dl = [new THREE.CylinderGeometry(0.3, 0.3, X1 - X0, 18, 1, true).rotateZ(Math.PI / 2).translate((X0 + X1) / 2, 1.1, z)];
+      dl.push(new THREE.TorusGeometry(0.4, 0.3, 12, 16, Math.PI / 2).translate(X1, 0.7, z));   // bend in the x-y plane: (X1, 1.1) → (X1 + 0.4, 0.7)
+      dl.push(new THREE.CylinderGeometry(0.3, 0.3, 0.7, 18, 1, true).translate(X1 + 0.4, 0.35, z), new THREE.CylinderGeometry(0.5, 0.5, 0.1, 22).translate(X1 + 0.4, 0.05, z));
+      dl.push(new THREE.BoxGeometry(0.5, 0.7, 0.62).translate(R.x0 + 6.6, 1.15, z), new THREE.CylinderGeometry(0.42, 0.42, 0.08, 22).rotateZ(Math.PI / 2).translate(R.x0 + 6.3, 1.1, z), new THREE.CylinderGeometry(0.42, 0.42, 0.08, 22).rotateZ(Math.PI / 2).translate(R.x0 + 6.9, 1.1, z));
+      const dm = new THREE.Mesh(mergeGeometries(dl.map((g2) => (g2.index ? g2.toNonIndexed() : g2))), M.pipe); dm.receiveShadow = true; scene.add(dm);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 8), M.steel); stem.position.set(R.x0 + 6.6, 1.85, z); scene.add(stem);
+      const hw = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 20), new THREE.MeshStandardMaterial({ color: 0x8a1a14, roughness: 0.5, metalness: 0.3 })); hw.rotation.x = Math.PI / 2; hw.position.set(R.x0 + 6.6, 2.2, z); scene.add(hw);
+      w.addBox(V(R.x0 + 5.4, 0, z - 0.45), V(X1 + 0.9, 1.5, z + 0.45), { walkable: false, surface: 'metal' });
       w.addBox(V(R.x0 + 2.6, 0, z - 1.2), V(R.x0 + 5.4, 3.9, z + 1.2), { walkable: false, surface: 'metal' });
     }
     const gr = new THREE.Mesh(new THREE.PlaneGeometry(10, 3), M.grate); gr.position.set(R.x0 + 0.02, 1.8, 0); gr.rotation.y = Math.PI / 2; scene.add(gr);
@@ -704,9 +758,9 @@ export class CorrinHead {
     this.panelLeds = []; for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.03), M.green.clone()); l.position.set(CH.panel.x - 0.4 + i * 0.4, 1.6, CH.panel.z + 0.17); l.userData.dynamic = true; scene.add(l); this.panelLeds.push(l); }
     const pnS = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.3), new THREE.MeshBasicMaterial({ map: signTexture('INTAKE PUMPS 1–3', 'HALL B COOLING LOOP', '#203040', '#ffffff'), toneMapped: false })); pnS.position.set(CH.panel.x, 1.95, CH.panel.z + 0.16); scene.add(pnS);
     // the two big pipes along the south wall, the walkway grating, emergency lamps
-    for (const y of [0.9, 2.6]) { const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, T.x1 - T.x0, 16).rotateZ(Math.PI / 2), M.pipe); pp.position.set((T.x0 + T.x1) / 2, y + (y < 1 ? 0 : 0), 1.6); pp.castShadow = true; scene.add(pp); }
-    for (let x = T.x0; x < T.x1; x += 4) { if (x > D.x0 && x < D.x1) continue; w.addBox(V(x, 0, 0.85), V(x + 4, 3.4, T.z1), { walkable: false, surface: 'metal' }); }
-    for (let x = D.x0; x < D.x1; x += 4) w.addBox(V(x, -3.2, 0.85), V(x + 4, 3.4, T.z1), { walkable: false, surface: 'metal' });
+    for (const [y, r] of [[0.9, 0.62], [2.6, 0.5]]) runPipe(scene, M, T.x0, T.x1, y, 1.75, r, y < 1 ? 'SEAWATER SUPPLY  ▶  HALL B' : '◀  RETURN  ·  OUTFALL 2');
+    for (let x = T.x0; x < T.x1; x += 4) { if (x > D.x0 && x < D.x1) continue; w.addBox(V(x, 0, 1.1), V(x + 4, 3.4, T.z1), { walkable: false, surface: 'metal' }); }
+    for (let x = D.x0; x < D.x1; x += 4) w.addBox(V(x, -3.2, 1.1), V(x + 4, 3.4, T.z1), { walkable: false, surface: 'metal' });
     for (let x = T.x0 + 6; x < T.x1; x += 14) { const inFan = x > CH.fanRoom.x0 && x < CH.fanRoom.x1, lz = inFan ? CH.fanRoom.z0 + 0.08 : T.z0 + 0.08; const l = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.16), M.redLamp); l.position.set(x, 3.6, lz); scene.add(l); this.anchors.push({ pos: V(x, 3.3, lz + 0.6), color: 0xff4a2a, power: 9, dist: 10, area: 'tunnel', flicker: x % 3 === 0 }); }
     this.anchors.push({ pos: V(409, 3.4, 0), color: 0xffe0b0, power: 7, dist: 14, area: 'tunnel' }); for (const [x, z] of [[409, 0]]) { const fx = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.3), M.strip); fx.position.set(x, 4.36, z); scene.add(fx); }
     // the sump water: a flat sheet whose height the mission sets (pumps running / stopped); a flowing channel
