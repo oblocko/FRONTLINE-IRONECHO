@@ -171,8 +171,11 @@ export function buildRifle(gun = 'k2c1') {
   mesh(new THREE.PlaneGeometry(winW, winH).translate(0, wy + winH / 2, -0.1), m.glass, sight);
   for (let i = 0; i < 3; i++) mesh(box(0.004, 0.003, 0.006, 0.026, SY + 0.016, -0.1 + i * 0.012), m.rubber, sight);  // buttons
   const dotY = wy + winH / 2;
-  const dot = mesh(new THREE.CircleGeometry(0.00085, 12), m.dot, sight); dot.position.set(0, dotY, -0.099);
-  const ring = mesh(new THREE.RingGeometry(0.0062, 0.0068, 32), m.dot, sight); ring.position.set(0, dotY, -0.0991);
+  // EOTech reticle (65 MOA ring, four ticks, 1 MOA dot) as one textured plane; the ring is kept as an empty
+  // placeholder because Weapons toggles both. Size from the EXPS3 model's own reticle: ring radius 0.115 × the
+  // window width (36 mm window → 4.1 mm), ticks out to 5.1 mm.
+  const dot = mesh(new THREE.PlaneGeometry(0.0122, 0.0122), reticleMaterial(), sight); dot.position.set(0, dotY, -0.099); dot.renderOrder = 10; dot.layers.set(1);
+  const ring = mesh(new THREE.BufferGeometry(), m.dot, sight); ring.position.set(0, dotY, -0.0991);
 
   // --- curved magazine ---
   const magG = new THREE.Group(); g.add(magG);
@@ -206,7 +209,7 @@ export function buildRifle(gun = 'k2c1') {
     muzzle = real.muzzle;
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
-  g.userData = { mag: magG, magBaseY: 0, muzzle, sightY: dotY + sightDrop, sightZ: dot.position.z, dot, ring };
+  g.userData = { mag: magG, magBaseY: 0, muzzle, sightY: dotY + sightDrop, sightZ: dot.position.z, dot, ring, optic: true };
   fitHands(g, real ? gun : 'proc_rifle', [dot, ring]);
   return g;
 }
@@ -231,6 +234,31 @@ function eotech(railTop) {
   const gb = glass ? new THREE.Box3().setFromObject(glass) : new THREE.Box3().setFromObject(src);
   const c = gb.getCenter(new THREE.Vector3());
   return { group: grp, cy: c.y, cz: gb.min.z - 0.002 };
+}
+// Holographic reticle: laser red with a pink cast, built from speckle (coherent light on the hologram film gives
+// the grainy edge seen through a real EOTech), additive so it glows over dark and bright scenes alike.
+let RETICLE_MAT = null;
+function reticleMaterial() {
+  if (RETICLE_MAT) return RETICLE_MAT;
+  const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+  const k = N / 0.0122, cx = N / 2;   // texture px per metre; plane = 12.2 mm
+  const R = 0.00413 * k, TH = 0.00052 * k, T1 = 0.00511 * k, DOT = 0.00026 * k;
+  const img = x.createImageData(N, N), d = img.data; let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const dx = px + 0.5 - cx, dy = py + 0.5 - cx, r = Math.hypot(dx, dy);
+    let a = Math.max(0, 1 - Math.abs(r - R) / TH);                                       // ring
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    if ((ax < TH * 0.9 && ay > R && ay < T1) || (ay < TH * 0.9 && ax > R && ax < T1)) a = Math.max(a, 1 - Math.min(ax, ay) / TH);   // ticks
+    a = Math.max(a, Math.max(0, 1 - r / (DOT * 1.6)) * 1.2);                               // dot
+    if (a <= 0) continue;
+    const sp = 0.45 + rnd() * 0.9;                                                         // speckle
+    const i = (py * N + px) * 4; const v = Math.min(1, a * sp);
+    d[i] = 255; d[i + 1] = 40 + rnd() * 30; d[i + 2] = 90 + rnd() * 30; d[i + 3] = Math.round(v * 255);
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  RETICLE_MAT = new THREE.MeshBasicMaterial({ map: t, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false });
+  return RETICLE_MAT;
 }
 // The M4A1's EOTech shares one blended atlas: both window panes are 40 % opaque pale green (stacked: a milky
 // haze) and the model's own reticle plane is an opaque white ring with a ×9.7 emissive. The game draws its own

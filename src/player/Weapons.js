@@ -395,6 +395,8 @@ export class WeaponSystem {
     if (this.flashT > 0) { this.flashT -= dt; this.flash.scale.setScalar((0.18 + Math.random() * 0.1) * (sup ? 0.35 : 1)); } else this.flash.visible = false;
     this.vmFlashLight.intensity = damp(this.vmFlashLight.intensity, 0, 30, dt);
     if (u.dot) { u.dot.visible = ads > 0.35; if (u.ring) u.ring.visible = ads > 0.35; }
+    // eye focus moves to the target through an optic: the renderer defocuses the housing (reticle stays sharp)
+    { const t = Math.min(1, Math.max(0, (ads - 0.55) / 0.45)); this.vmCamera.userData.focus = u.optic && !this.reloading ? t * t * (3 - 2 * t) : 0; }
     this.vmCamera.fov = 60 - ads * 8; this.vmCamera.updateProjectionMatrix();
   }
 }

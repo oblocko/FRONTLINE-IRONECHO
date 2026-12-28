@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 const DistanceBlurShader = {
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, cameraNear: { value: 0.05 }, cameraFar: { value: 1500 }, reversed: { value: 0 }, start: { value: 150 }, end: { value: 600 }, radius: { value: 2.5 }, resolution: { value: new THREE.Vector2(1, 1) } },
@@ -92,6 +93,8 @@ export class Renderer {
     this.vmScene = new THREE.Scene();
     this.vmCamera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 10);
     this.vmScene.add(this.vmCamera);
+    this.vmCamera.layers.enable(1);   // layer 1: holographic reticles (kept sharp when the optic housing is defocused)
+    this.vmFocus = 0;                 // 0..1, set by Weapons while aiming through an optic
     // image-based lighting so metallic PBR surfaces have something to reflect
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -217,11 +220,55 @@ export class Renderer {
     if (showViewmodel) {
       this.renderer.autoClear = false;
       this.renderer.clearDepth();
-      const tm = this.renderer.toneMapping;
-      this.renderer.render(this.vmScene, this.vmCamera);
-      this.renderer.toneMapping = tm;
+      this.vmFocus = this.vmCamera.userData.focus || 0;
+      if (this.vmFocus > 0.02) this.renderDefocusedViewmodel();
+      else this.renderer.render(this.vmScene, this.vmCamera);
       this.renderer.autoClear = true;
     }
+  }
+  // Aiming through a holographic sight the eye focuses at the target: the housing, rail and hands 10-30 cm away go
+  // soft while the reticle (a virtual image at infinity) stays sharp. The viewmodel minus the reticle layer renders
+  // into its own target, is blurred at half resolution (separable 9-tap gaussian) and composited, then the reticle.
+  renderDefocusedViewmodel() {
+    const r = this.renderer, cam = this.vmCamera;
+    const size = r.getDrawingBufferSize(new THREE.Vector2()), w = size.x, h = size.y, hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1), qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
+    if (!this.vmRT || this.vmRT.width !== w || this.vmRT.height !== h) {
+      for (const t of [this.vmRT, this.vmRTa, this.vmRTb, this.vmRTh]) t?.dispose();
+      const opt = { type: THREE.HalfFloatType };
+      this.vmRT = new THREE.WebGLRenderTarget(w, h, { ...opt, samples: 4 });
+      this.vmRTh = new THREE.WebGLRenderTarget(hw, hh, opt);
+      this.vmRTa = new THREE.WebGLRenderTarget(qw, qh, opt); this.vmRTb = new THREE.WebGLRenderTarget(qw, qh, opt);
+      const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+      this.vmBlurMat = new THREE.ShaderMaterial({ uniforms: { tex: { value: null }, dir: { value: new THREE.Vector2() }, clampHdr: { value: 0 } }, vertexShader: vs, depthTest: false, depthWrite: false,
+        fragmentShader: `uniform sampler2D tex; uniform vec2 dir; uniform float clampHdr; varying vec2 vUv;
+          vec4 t(vec2 uv){ vec4 c = texture2D(tex, uv); if (clampHdr > 0.5) c.rgb = min(c.rgb, vec3(c.a * 1.2)); return c; }
+          void main(){ vec4 c = t(vUv) * 0.2270270;
+            c += (t(vUv + dir * 1.3846154) + t(vUv - dir * 1.3846154)) * 0.3162162;
+            c += (t(vUv + dir * 3.2307692) + t(vUv - dir * 3.2307692)) * 0.0702703;
+            gl_FragColor = c; }` });
+      this.vmCompMat = new THREE.ShaderMaterial({ uniforms: { tex: { value: null } }, vertexShader: vs, depthTest: false, depthWrite: false, transparent: true,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+        fragmentShader: `uniform sampler2D tex; varying vec2 vUv;
+          void main(){ vec4 c = texture2D(tex, vUv); vec3 col = c.a > 0.001 ? c.rgb / c.a : vec3(0.0); gl_FragColor = vec4(col, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            gl_FragColor.rgb *= c.a; gl_FragColor.a = c.a; }` });
+      this.vmQuad = new FullScreenQuad(this.vmBlurMat);
+    }
+    const prevTarget = r.getRenderTarget(), prevClear = r.getClearColor(new THREE.Color()), prevAlpha = r.getClearAlpha();
+    cam.layers.disable(1);
+    r.setRenderTarget(this.vmRT); r.setClearColor(0x000000, 0); r.clear(); r.render(this.vmScene, cam);
+    // blur: downsample to quarter resolution, then two H/V rounds; the radius grows with the aim
+    const k = 0.5 * this.vmFocus, q = this.vmQuad, U = this.vmBlurMat.uniforms;
+    q.material = this.vmBlurMat;
+    const passes = [[this.vmRT, this.vmRTh, 1.2 / w, 0, 1], [this.vmRTh, this.vmRTa, 0, 1.2 / hh, 0],
+      [this.vmRTa, this.vmRTb, 1.25 * k / qw, 0, 0], [this.vmRTb, this.vmRTa, 0, 1.25 * k / qh, 0], [this.vmRTa, this.vmRTb, 0.6 * k / qw, 0, 0], [this.vmRTb, this.vmRTa, 0, 0.6 * k / qh, 0]];
+    for (const [src, dst, dx, dy, cl] of passes) { U.tex.value = src.texture; U.dir.value.set(dx, dy); U.clampHdr.value = cl; r.setRenderTarget(dst); r.clear(); q.render(r); }
+    r.setRenderTarget(prevTarget); r.setClearColor(prevClear, prevAlpha);
+    q.material = this.vmCompMat; this.vmCompMat.uniforms.tex.value = this.vmRTa.texture; q.render(r);
+    // the reticle, sharp, on top
+    cam.layers.set(1); r.clearDepth(); r.render(this.vmScene, cam);
+    cam.layers.set(0); cam.layers.enable(1);
   }
   clearScene() {
     const dispose = (o) => {
