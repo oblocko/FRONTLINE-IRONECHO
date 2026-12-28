@@ -213,10 +213,13 @@ export function buildRifle(gun = 'k2c1') {
 
 // EOTech EXPS3 (Sketchfab, CC-BY) on the rail: base on the rail top, window centre returned for the reticle.
 // The model's own reticle plane is hidden; the game draws the 65 MOA ring + 1 MOA dot at the window centre.
+// The model's glass used the body atlas as its colour plus KHR transmission: a grey, blurred window and an extra
+// scene pass every frame. Real EOTech glass is clear with a faint blue-violet coating and a soft reflection.
+const HOLO_GLASS = new THREE.MeshPhysicalMaterial({ color: 0x9fb4d8, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 0.35, specularIntensity: 0.6 });
 function eotech(railTop) {
   const src = cloneRaw('eotech'); if (!src) return null;
   const grp = new THREE.Group(); grp.name = 'eotech'; grp.add(src); src.updateMatrixWorld(true);
-  let glass = null; src.traverse((o) => { if (!o.isMesh) return; const n = o.material.name; if (n === 'Sight') o.visible = false; if (n === 'Holo') { glass = o; o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.18; o.material.depthWrite = false; } });
+  let glass = null; src.traverse((o) => { if (!o.isMesh) return; const n = o.material.name; if (n === 'Sight') o.visible = false; if (n === 'Holo') { glass = o; o.material = HOLO_GLASS; o.renderOrder = 2; } });
   const b = new THREE.Box3().setFromObject(src), sz = b.getSize(new THREE.Vector3());
   const s = 0.095 / sz.z; src.scale.setScalar(s);
   // the clamp jaws hang down the rail sides; the flat base between them is what sits on the rail top
@@ -228,6 +231,26 @@ function eotech(railTop) {
   const gb = glass ? new THREE.Box3().setFromObject(glass) : new THREE.Box3().setFromObject(src);
   const c = gb.getCenter(new THREE.Vector3());
   return { group: grp, cy: c.y, cz: gb.min.z - 0.002 };
+}
+// The M4A1's EOTech shares one blended atlas: both window panes are 40 % opaque pale green (stacked: a milky
+// haze) and the model's own reticle plane is an opaque white ring with a ×9.7 emissive. The game draws its own
+// reticle, so the panes are thinned to a faint coating and the reticle plane is cut out.
+let OPTIC_MAP = null;
+function clearOptic(mat) {
+  mat.emissiveMap = null; mat.emissive.setHex(0); mat.emissiveIntensity = 0;
+  if (!OPTIC_MAP && mat.map && mat.map.image) {
+    const img = mat.map.image, w = img.width, h = img.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, w, h), px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const u = (i / 4) % w / w, v = Math.floor(i / 4 / w) / h;
+      if (u > 0.885 && u < 0.985 && v > 0.89 && v < 0.975) { px[i + 3] = 0; continue; }           // reticle plane
+      if (px[i + 3] < 200) { px[i + 3] = 14; px[i] = 150; px[i + 1] = 170; px[i + 2] = 205; }       // window panes
+    }
+    x.putImageData(d, 0, 0); OPTIC_MAP = new THREE.CanvasTexture(c);
+    for (const k of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'anisotropy']) OPTIC_MAP[k] = mat.map[k];
+  }
+  if (OPTIC_MAP) mat.map = OPTIC_MAP;
+  mat.depthWrite = true; mat.alphaTest = 0.02;
 }
 // Real K2C1 (Sketchfab, CC-BY) in the viewmodel frame (muzzle −Z, grip centre ≈ (0,-0.1,0.055)).
 // The magazine triangles are split off into their own mesh so the reload animation can drop it.
@@ -248,6 +271,7 @@ function realK2C1(name = 'k2c1') {
     }
     const pick = (list) => { const g2 = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(geo.attributes)) { const arr = new a.array.constructor(list.length * 3 * a.itemSize); list.forEach((t, i) => { for (let k = 0; k < 3; k++) for (let j = 0; j < a.itemSize; j++) arr[(i * 3 + k) * a.itemSize + j] = a.getComponent(t + k, j); }); g2.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized)); } return g2; };
     const mat = o.material.clone(); if (!mat.map) { mat.color.setHex(0x1c1d1e); mat.roughness = 0.5; mat.metalness = 0.35; }
+    if (name === 'm4a1' && o.material.name === 'material') clearOptic(mat);
     if (keepA.length) body.add(new THREE.Mesh(pick(keepA), mat));
     if (magA.length) mag.add(new THREE.Mesh(pick(magA), mat));
   });
@@ -280,11 +304,11 @@ function realK2C1(name = 'k2c1') {
 const DEG = Math.PI / 180;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 export const GRIPS = {
-  k2c1: { right: { knuckle: V3(0.022, -0.095, 0.038), rake: 0, roll: 10, pitch: 0, trigger: V3(0, -0.067, -0.026) }, left: { knuckle: V3(0.031, -0.03, -0.27), fingers: V3(0.9, 0.1, -0.3), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.17, -0.27, 0.36), elbowL: V3(-0.21, -0.25, 0.0), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
-  m4a1: { right: { knuckle: V3(0.022, -0.105, 0.032), rake: 10, roll: 10, pitch: 0, trigger: V3(0, -0.066, -0.033) }, left: { knuckle: V3(0.035, -0.03, -0.335), fingers: V3(0.9, 0.1, -0.3), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.17, -0.29, 0.37), elbowL: V3(-0.21, -0.25, 0.0), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
+  k2c1: { right: { knuckle: V3(0.022, -0.095, 0.038), rake: 0, roll: 10, pitch: 0, trigger: V3(0, -0.067, -0.026) }, left: { knuckle: V3(0.031, -0.03, -0.27), fingers: V3(0.75, 0.12, -0.5), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.15, -0.14, 0.36), elbowL: V3(-0.3, -0.2, 0.0), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
+  m4a1: { right: { knuckle: V3(0.022, -0.105, 0.032), rake: 10, roll: 10, pitch: 0, trigger: V3(0, -0.066, -0.033) }, left: { knuckle: V3(0.035, -0.03, -0.335), fingers: V3(0.75, 0.12, -0.5), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.15, -0.11, 0.37), elbowL: V3(-0.3, -0.2, -0.05), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
   proc_rifle: { right: { knuckle: V3(0.024, -0.075, 0.02), rake: 20, roll: 0 }, left: { knuckle: V3(0.036, -0.02, -0.36), fingers: V3(0.85, 0.3, -0.3), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.17, -0.27, 0.36), elbowL: V3(-0.21, -0.25, -0.05), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
-  g17: { right: { knuckle: V3(0.024, -0.030, -0.008), rake: 0, roll: 10, pitch: 0, trigger: V3(0, -0.010, -0.064) }, left: { knuckle: V3(-0.026, -0.045, -0.052), fingers: V3(0.15, -0.5, -0.85), back: V3(-1, 0, 0) }, mag: { h: 0.1 }, elbowR: V3(0.13, -0.24, 0.34), elbowL: V3(-0.13, -0.25, 0.3), shoulderR: V3(0.2, -0.25, 0.65), shoulderL: V3(-0.2, -0.25, 0.65) },
-  proc_pistol: { right: { knuckle: V3(0.024, -0.03, -0.022), rake: 20, roll: 0 }, left: { knuckle: V3(-0.026, -0.05, -0.045), fingers: V3(0.15, -0.5, -0.85), back: V3(-1, 0, 0) }, mag: { h: 0.1 }, elbowR: V3(0.13, -0.24, 0.34), elbowL: V3(-0.13, -0.25, 0.3), shoulderR: V3(0.2, -0.25, 0.65), shoulderL: V3(-0.2, -0.25, 0.65) },
+  g17: { right: { knuckle: V3(0.024, -0.030, -0.008), rake: 0, roll: 10, pitch: 0, trigger: V3(0, -0.010, -0.064) }, left: { knuckle: V3(-0.026, -0.045, -0.052), fingers: V3(0.12, -0.25, -0.96), back: V3(-1, 0, 0) }, mag: { h: 0.1, base: true }, elbowR: V3(0.14, -0.1, 0.3), elbowL: V3(-0.15, -0.05, 0.28), shoulderR: V3(0.2, -0.25, 0.65), shoulderL: V3(-0.2, -0.25, 0.65) },
+  proc_pistol: { right: { knuckle: V3(0.024, -0.03, -0.022), rake: 20, roll: 0 }, left: { knuckle: V3(-0.026, -0.05, -0.045), fingers: V3(0.15, -0.5, -0.85), back: V3(-1, 0, 0) }, mag: { h: 0.1, base: true }, elbowR: V3(0.14, -0.1, 0.3), elbowL: V3(-0.15, -0.05, 0.28), shoulderR: V3(0.2, -0.25, 0.65), shoulderL: V3(-0.2, -0.25, 0.65) },
 };
 const START_R = { f: [[0, 5 * DEG, 3 * DEG, -16 * DEG], [12 * DEG, 18 * DEG, 8 * DEG, -1 * DEG], [12 * DEG, 18 * DEG, 8 * DEG, 3 * DEG], [12 * DEG, 18 * DEG, 8 * DEG, 7 * DEG]], t: [-20 * DEG, -10 * DEG, 0, -5 * DEG, 0] };
 const START_L = { f: [[0, 8 * DEG, 4 * DEG, -3 * DEG], [0, 8 * DEG, 4 * DEG, 0], [0, 8 * DEG, 4 * DEG, 3 * DEG], [0, 8 * DEG, 4 * DEG, 6 * DEG]], t: [-20 * DEG, -20 * DEG, 0, -5 * DEG, 0] };
@@ -329,11 +353,18 @@ function fitHands(g, key, exclude = []) {
     const mf = fieldOf(u.mag, [], g); const mb = new THREE.Box3().setFromObject(u.mag);
     if (!mb.isEmpty()) {
       const inv = g.matrixWorld.clone().invert(); mb.applyMatrix4(inv);
-      const k = V3(mb.min.x - 0.009, THREE.MathUtils.lerp(mb.min.y, mb.max.y, spec.mag.h), mb.min.z - 0.003);
-      putHand(left, k, V3(0.12, -0.28, -0.95), V3(-1, 0, 0)); backOff(left, 0.03);
+      if (spec.mag.base) {
+        // short pistol magazine: floor plate cupped in the palm, fingers curling up its front, thumb on the side
+        const k = V3((mb.min.x + mb.max.x) / 2 + 0.006, mb.min.y - 0.016, mb.min.z + 0.004);
+        putHand(left, k, V3(-0.15, 0.25, -0.95), V3(-0.25, -1, 0)); backOff(left, 0.03);
+      } else {
+        // rifle magazine: palm on its left face, fingers round the front edge onto the right face
+        const k = V3(mb.min.x - 0.009, THREE.MathUtils.lerp(mb.min.y, mb.max.y, spec.mag.h), mb.min.z - 0.003);
+        putHand(left, k, V3(0.12, -0.28, -0.95), V3(-1, 0, 0)); backOff(left, 0.03);
+      }
       const fld = mf;
       const ms = seatPalm(left, fld, { maxTravel: 0.06 });
-      const mp = solveGrip(left, fld, { start: START_L, limit: FIST });
+      const mp = solveGrip(left, fld, { start: START_L, limit: FIST, thumbNear: [0, 0, 10 * DEG] });
       magHand = { pos: left.position.clone(), quat: left.quaternion.clone(), pose: mp };
       report.mag = { seat: ms, digits: left.userData.report };
     }

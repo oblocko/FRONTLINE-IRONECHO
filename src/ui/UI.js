@@ -529,8 +529,8 @@ export class UI {
       const list = o.markers || (o.marker ? [o.marker] : []);
       for (const m of list) {
         const v = new THREE.Vector3(m.x, m.y + 1.2, m.z); const dist = Math.round(v.distanceTo(p.position));
-        const proj = v.clone().project(cam);
-        if (!o.compassOnly && proj.z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) {   // compassOnly: navigation by bearing (no on-screen marker)
+        const proj = v.clone().project(cam); const ahead = v.clone().applyMatrix4(cam.matrixWorldInverse).z < -0.1;   // behind the camera the projection mirrors
+        if (!o.compassOnly && ahead && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) {   // compassOnly: navigation by bearing (no on-screen marker)
           const sx = (proj.x * 0.5 + 0.5) * W, sy = (-proj.y * 0.5 + 0.5) * H;
           html += `<div class="mk" style="left:${sx}px;top:${sy}px;opacity:${ads > 0.6 ? 0.35 : 1}">${dist}m</div>`;
         }
@@ -541,7 +541,7 @@ export class UI {
     // stragglers: the last enemies of a fight, marked after a quiet spell so a hidden one can't stall the mission
     for (const e of g.director.stragglers?.() || []) {
       const v = e.position.clone(); v.y += 2.1; const proj = v.clone().project(cam);
-      if (proj.z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) html += `<div class="mk enemy" style="left:${(proj.x * 0.5 + 0.5) * W}px;top:${(-proj.y * 0.5 + 0.5) * H}px">${Math.round(e.position.distanceTo(p.position))}m</div>`;
+      if (v.clone().applyMatrix4(cam.matrixWorldInverse).z < -0.1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) html += `<div class="mk enemy" style="left:${(proj.x * 0.5 + 0.5) * W}px;top:${(-proj.y * 0.5 + 0.5) * H}px">${Math.round(e.position.distanceTo(p.position))}m</div>`;
       const ang = Math.atan2(e.position.x - p.position.x, -(e.position.z - p.position.z)) * 180 / Math.PI; const rel = ((ang - yawDeg + 540) % 360) - 180;
       if (Math.abs(rel) < 76) { const pin = document.createElement('div'); pin.className = 'pin enemy'; pin.style.left = `${230 + rel * 3}px`; comp.appendChild(pin); }
     }

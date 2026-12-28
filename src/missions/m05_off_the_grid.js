@@ -229,7 +229,7 @@ export const SEGMENTS = [
             const P = s.position.clone().add(V(0, 1.45, 0)); const P2 = P.clone().addScaledVector(n, -2 * P.clone().sub(W).dot(n));   // mirror image
             const dir = P2.clone().sub(C); const t = W.clone().sub(C).dot(n) / dir.dot(n); if (!(t > 0 && t < 1)) continue;
             const hit = C.clone().addScaledVector(dir, t); if (Math.abs(hit.z - W.z) > win.w / 2 || Math.abs(hit.y - 1.6) > 1.4) continue;
-            ndc.copy(P2).project(cam); const d = Math.hypot(ndc.x, ndc.y); if (ndc.z < 1 && d < bestD) { bestD = d; best = s; }
+            ndc.copy(P2).applyMatrix4(cam.matrixWorldInverse); const front = ndc.z < -0.1; ndc.copy(P2).project(cam); const d = Math.hypot(ndc.x, ndc.y); if (front && d < bestD) { bestD = d; best = s; }
           }
         }
         // staring straight at someone across the street gets Daniel made

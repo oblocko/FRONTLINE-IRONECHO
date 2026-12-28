@@ -157,8 +157,8 @@ export const SEGMENTS = [
       m.every((dt) => {
         if (verdict) return false;
         let best = null, bestD = 0.06;
-        for (const b of bidders) { ndc.copy(b.position).add(V(0, 1.4, 0)).project(cam); const d = Math.hypot(ndc.x, ndc.y); if (ndc.z < 1 && d < bestD) { bestD = d; best = b; } }
-        ndc.copy(nadia.position).add(V(0, 1.4, 0)).project(cam); if (ndc.z < 1 && Math.hypot(ndc.x, ndc.y) < 0.07) sawNadia += dt;
+        for (const b of bidders) { const front = ndc.copy(b.position).add(V(0, 1.4, 0)).applyMatrix4(cam.matrixWorldInverse).z < -0.1; ndc.copy(b.position).add(V(0, 1.4, 0)).project(cam); const d = Math.hypot(ndc.x, ndc.y); if (front && d < bestD) { bestD = d; best = b; } }
+        const nFront = ndc.copy(nadia.position).add(V(0, 1.4, 0)).applyMatrix4(cam.matrixWorldInverse).z < -0.1; ndc.copy(nadia.position).add(V(0, 1.4, 0)).project(cam); if (nFront && Math.hypot(ndc.x, ndc.y) < 0.07) sawNadia += dt;
         if (sawNadia > 1.2 && !lv.sawNadia) { lv.sawNadia = true; saves.setFlag('m06_saw_nadia', true); m.spawn(() => m.say('daniel', '…컨테이너 위에 누가 있다. 우리랑 같은 걸 보고 있어.', { priority: 2 })); }
         if (best !== watched) { watched = best; wt = 0; } else if (best) wt += dt;
         const kk = Math.min(1, wt / 1.0); fe.querySelector('i').style.width = `${Math.round(kk * 100)}%`;

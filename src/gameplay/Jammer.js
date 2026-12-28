@@ -129,7 +129,7 @@ export class Jammer {
     for (const d of list) {
       const v = d.position.clone(); const dist = Math.round(v.distanceTo(p.position)); const proj = v.clone().project(cam);
       const lock = this.locks.get(d) || 0; const danger = d.state === 'arm' || d.state === 'dive';
-      if (proj.z < 1 && Math.abs(proj.x) < 0.95 && Math.abs(proj.y) < 0.92) {
+      if (v.clone().applyMatrix4(cam.matrixWorldInverse).z < -0.1 && Math.abs(proj.x) < 0.95 && Math.abs(proj.y) < 0.92) {
         const sx = (proj.x * 0.5 + 0.5) * W, sy = (-proj.y * 0.5 + 0.5) * H;
         brk += `<div class="b ${danger ? 'danger' : ''} ${lock > 0 ? 'locking' : ''} ${d.occluded ? 'occ' : ''}" style="left:${sx}px;top:${sy}px"><i style="width:${Math.round(lock * 100)}%"></i><span>${d.occluded ? '차폐 · ' : danger ? '급강하 ' : ''}${dist}m</span></div>`;
       } else {
