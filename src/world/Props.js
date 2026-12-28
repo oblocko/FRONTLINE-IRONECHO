@@ -11,6 +11,89 @@ import { buildK21 } from '../vehicles/K21Turret.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
+// ---------------- conifer cards ----------------
+let CONIFER_TEX = null;
+function needleTexture() {
+  if (CONIFER_TEX) return CONIFER_TEX;
+  // one branch spray: rachis along u, side twigs, dense short needles; alpha outside
+  const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  let seed = 11; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const needles = (x0, y0, x1, y1, len, dens, col) => {
+    const n = Math.hypot(x1 - x0, y1 - y0) * dens; const ang = Math.atan2(y1 - y0, x1 - x0);
+    for (let i = 0; i < n; i++) {
+      const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, L = len * (1 - t * 0.55) * (0.7 + r() * 0.5);
+      for (const side of [-1, 1]) { const a = ang + side * (0.75 + r() * 0.5) - 0.25 * side; const k = 0.75 + r() * 0.35;
+        g.strokeStyle = `rgb(${col[0] * k | 0},${col[1] * k | 0},${col[2] * k | 0})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke(); }
+    }
+  };
+  g.lineCap = 'round';
+  // twigs off the main stem (in the card plane), then the stem
+  for (let i = 0; i < 16; i++) {
+    const t = 0.06 + i / 16 * 0.86, x = t * W, side = i % 2 ? -1 : 1, L = (1 - t) * 105 + 28;
+    const ex = x + L * 0.7, ey = H / 2 + side * L * 0.62;
+    g.lineWidth = 1.6; needles(x, H / 2, ex, ey, 15, 0.9, [40, 62, 38]);
+    g.lineWidth = 2.2; g.strokeStyle = '#3a2c20'; g.beginPath(); g.moveTo(x, H / 2); g.lineTo(ex, ey); g.stroke();
+  }
+  g.lineWidth = 1.7; needles(0, H / 2, W, H / 2, 20, 0.8, [46, 70, 42]);
+  g.lineWidth = 4; g.strokeStyle = '#3a2a1e'; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W * 0.95, H / 2); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true;
+  CONIFER_TEX = t; return t;
+}
+const CONIFER_MATS = {};
+function coniferMaterials(snow) {
+  const key = snow ? 's' : 'g'; if (CONIFER_MATS[key]) return CONIFER_MATS[key];
+  const map = needleTexture();
+  const crown = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.92, metalness: 0, color: snow ? 0x7f8f7a : 0x8f9c84 });
+  if (snow) {
+    // snow on the upward faces of the sprays: world-space normal.y drives a white blend in the fragment shader
+    crown.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize((modelMatrix * instanceMatrix * vec4(objectNormal, 0.0)).xyz).y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat sn = smoothstep(0.45, 0.72, vUp) * 0.3; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.93), sn);');
+    };
+    crown.customProgramCacheKey = () => 'conifer-snow';
+  }
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.42, side: THREE.DoubleSide });
+  return (CONIFER_MATS[key] = { crown, depth });
+}
+function coniferGeometry(variant) {
+  let seed = 101 + variant * 37; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const H = 7.2 + variant * 0.8, whorls = 17 + variant * 2, pos = [], nor = [], uv = [], idx = [];
+  const card = (base, dir, side, up, len, wid, outN) => {
+    // quad from base along dir, width along side; normals bent outward (outN) + up for rounded crown shading
+    const v0 = pos.length / 3;
+    const corners = [[0, -0.5], [1, -0.5], [1, 0.5], [0, 0.5]];
+    for (const [u, w] of corners) {
+      const droop = u * u * len * 0.28;
+      const p = base.clone().addScaledVector(dir, u * len).addScaledVector(side, w * wid).addScaledVector(up, -droop);
+      pos.push(p.x, p.y, p.z); const n = outN.clone().multiplyScalar(0.6 + u * 0.4).add(new THREE.Vector3(0, 0.55, 0)).normalize(); nor.push(n.x, n.y, n.z); uv.push(u, w + 0.5);
+    }
+    idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+  };
+  const Y = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < whorls; i++) {
+    const t = i / whorls, y = 1.1 + t * (H - 1.6), reach = Math.pow(1 - t, 0.9) * 2.6 + 0.3, n = Math.max(4, Math.round(8 - t * 4));
+    const rot = r() * Math.PI * 2;
+    for (let b = 0; b < n; b++) {
+      const a = rot + b / n * Math.PI * 2 + (r() - 0.5) * 0.5, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const dir = out.clone().multiplyScalar(1).add(new THREE.Vector3(0, -0.18 - t * 0.1 + (r() - 0.5) * 0.12, 0)).normalize();
+      const side = new THREE.Vector3().crossVectors(Y, out).normalize();
+      const len = reach * (0.85 + r() * 0.3), wid = len * 0.75;
+      const base = new THREE.Vector3(out.x * 0.05, y + (r() - 0.5) * 0.2, out.z * 0.05);
+      card(base, dir, side, Y, len, wid, out);                                                       // flat spray
+      const s2 = side.clone().applyAxisAngle(dir, 0.9); card(base, dir, s2, Y, len * 0.92, wid * 0.8, out);   // tilted second layer
+    }
+  }
+  // leader: a short spire of three tiny whorls pointing up
+  for (let j = 0; j < 2; j++) for (let b = 0; b < 3; b++) {
+    const a = b / 3 * Math.PI * 2 + j, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const dir = out.clone().multiplyScalar(0.35).add(new THREE.Vector3(0, 1, 0)).normalize(), side = new THREE.Vector3().crossVectors(Y, out).normalize();
+    card(new THREE.Vector3(0, H - 0.75 + j * 0.3, 0), dir, side, new THREE.Vector3(0, 0, 0), 0.55 - j * 0.15, 0.2, out);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+  geo.computeBoundingSphere(); return geo;
+}
+
 export class Props {
   constructor(scene, world) { this.scene = scene; this.world = world; this.animated = []; }
 
@@ -179,11 +262,12 @@ export class Props {
     // ceiling / roof
     const roofY = 0.25 + h;
     place(0, roofY + 0.1, 0, w, 0.2, d, pbr('concrete', { repeat: [1, 1], color: 0x9a9a98 }), { surface: 'concrete', walkable: spec.roof === 'flat' });
-    if (spec.roof === 'hip' || spec.roof === 'gable') this.hipRoof(grp, x, gy + roofY + 0.2, z, (rotQ % 2 ? d : w) + 0.9, (rotQ % 2 ? w : d) + 0.9, spec.roofColor ?? 0x3c4650, spec.roofHeight ?? 1.6, rotQ % 2 === 1);
+    if (spec.roof === 'hip' || spec.roof === 'gable') this.hipRoof(grp, x, gy + roofY + 0.2, z, (rotQ % 2 ? d : w) + 0.9, (rotQ % 2 ? w : d) + 0.9, spec.roofColor ?? 0x3c4650, spec.roofHeight ?? 1.6, rotQ % 2 === 1, spec.roofSnow);
     else if (spec.roof === 'flat') {
       // parapet
       place(0, roofY + 0.45, d / 2 - 0.1, w, 0.5, 0.2, wallMat); place(0, roofY + 0.45, -d / 2 + 0.1, w, 0.5, 0.2, wallMat);
       place(w / 2 - 0.1, roofY + 0.45, 0, 0.2, 0.5, d - 0.4, wallMat); place(-w / 2 + 0.1, roofY + 0.45, 0, 0.2, 0.5, d - 0.4, wallMat);
+      if (spec.roofSnow) { const sn = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 0.1, d - 0.4), pbr('snowground', { repeat: [1, 1], color: 0xc4c9d2 })); const [sx, sz] = L(0, 0); sn.position.set(sx, gy + roofY + 0.26, sz); sn.rotation.y = -rotQ * Math.PI / 2; sn.receiveShadow = true; grp.add(sn); }
     }
     // indoor acoustic zone
     const [c0x, c0z] = L(-w / 2, -d / 2), [c1x, c1z] = L(w / 2, d / 2);
@@ -206,7 +290,7 @@ export class Props {
   glassMat(lit) {
     return new THREE.MeshStandardMaterial({ color: lit ? 0xffd28a : 0x1c2730, emissive: lit ? 0x8a6a30 : 0x000000, emissiveIntensity: lit ? 0.6 : 0, metalness: 0.2, roughness: 0.08, transparent: true, opacity: lit ? 0.85 : 0.55, side: THREE.DoubleSide });
   }
-  hipRoof(parent, x, y, z, w, d, color, hh, swap) {
+  hipRoof(parent, x, y, z, w, d, color, hh, swap, snow = false) {
     const geo = new THREE.BufferGeometry();
     const r = Math.min(w, d) * 0.5; const hw = w / 2, hd = d / 2;
     // ridge along the longer axis
@@ -222,6 +306,12 @@ export class Props {
     const m = new THREE.Mesh(geo, pbr('roofTiles', { repeat: [3, 3], color, metalness: 0.2 }));
     m.material.side = THREE.DoubleSide;
     m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+    if (snow) {
+      // snow cover: the same roof shell pulled in from the eaves (tile edge stays visible) and lifted clear of the tiles
+      const sg = geo.clone(); sg.scale(0.95, 1, 0.95); sg.translate(0, 0.07, 0);
+      const sm = new THREE.Mesh(sg, pbr('snowground', { repeat: [1, 1], color: 0xc4c9d2 })); sm.material.side = THREE.DoubleSide;
+      sm.position.copy(m.position); sm.receiveShadow = true; parent.add(sm);
+    }
     return m;
   }
 
@@ -265,29 +355,32 @@ export class Props {
   }
 
   // ---------------- vegetation & nature ----------------
-  pineForest(points) {
-    // instanced pine trees: trunks + 3 stacked cones
-    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1, 6); trunkGeo.translate(0, 0.5, 0);
-    const cones = [];
-    for (let i = 0; i < 4; i++) { const g = new THREE.ConeGeometry(1.6 - i * 0.32, 2.4, 8); g.translate(0, 2.2 + i * 1.3, 0); cones.push(g); }
-    const crown = mergeGeometries(cones);
-    // perturb crown vertices for organic silhouette
-    const p = crown.attributes.position; for (let i = 0; i < p.count; i++) { const k = Math.sin(i * 12.9898) * 0.18; p.setX(i, p.getX(i) * (1 + k)); p.setZ(i, p.getZ(i) * (1 - k)); }
-    crown.computeVertexNormals();
-    const trunkMat = pbr('wood', { color: 0x5a4636 });
-    const crownMat = pbr('grassdead', { color: 0x46603e, repeat: [2, 2] }); crownMat.roughness = 1;
-    const snowCrownMat = crownMat.clone(); snowCrownMat.color = new THREE.Color(0x6d7f68);
-    const ti = new THREE.InstancedMesh(trunkGeo, trunkMat, points.length);
-    const ci = new THREE.InstancedMesh(crown, crownMat, points.length);
+  pineForest(points, { snow = false } = {}) {
+    // Card conifers, the way commercial games build them: a tapered trunk and whorls of drooping branch cards
+    // (needle sprays with alpha), two crossed cards per branch for volume, normals bent outward from the trunk so the
+    // crown shades as one rounded mass. Three variants, instanced.
+    const mats = coniferMaterials(snow);
+    const variants = [0, 1, 2].map((k) => coniferGeometry(k));
+    const trunkGeo = new THREE.CylinderGeometry(0.07, 0.24, 1, 7); trunkGeo.translate(0, 0.5, 0);
+    const trunkMat = pbr('wood', { color: 0x4a3a2c });
+    const groups = [[], [], []];
+    points.forEach((pt, i) => groups[(i * 7 + Math.floor(Math.abs(pt.x * 3 + pt.z))) % 3].push(pt));
     const d = new THREE.Object3D();
-    points.forEach((pt, i) => {
-      const s = pt.s ?? 0.8 + Math.random() * 0.6; const gy = this.world.heightFn(pt.x, pt.z);
-      d.position.set(pt.x, gy - 0.1, pt.z); d.rotation.set(0, Math.random() * 6.28, 0); d.scale.set(s, s * (0.9 + Math.random() * 0.3), s); d.updateMatrix();
-      ti.setMatrixAt(i, d.matrix); ci.setMatrixAt(i, d.matrix);
-      if (pt.collide !== false) this.world.addBoxCentered(V(pt.x, gy + 2, pt.z), V(0.35 * s, 4, 0.35 * s), { surface: 'wood', cover: true, walkable: false });
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, points.length); let ti = 0;
+    groups.forEach((list, k) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(variants[k], mats.crown, list.length);
+      im.customDepthMaterial = mats.depth;
+      list.forEach((pt, i) => {
+        const s = pt.s ?? 0.8 + Math.random() * 0.6; const gy = this.world.heightFn(pt.x, pt.z);
+        d.position.set(pt.x, gy - 0.15, pt.z); d.rotation.set((Math.random() - 0.5) * 0.04, Math.random() * 6.28, (Math.random() - 0.5) * 0.04); d.scale.set(s * (0.9 + Math.random() * 0.2), s * (0.9 + Math.random() * 0.3), s * (0.9 + Math.random() * 0.2)); d.updateMatrix();
+        im.setMatrixAt(i, d.matrix);
+        d.scale.set(s, s * (5.4 + k * 0.6), s); d.updateMatrix(); trunks.setMatrixAt(ti++, d.matrix);
+        if (pt.collide !== false) this.world.addBoxCentered(V(pt.x, gy + 2, pt.z), V(0.35 * s, 4, 0.35 * s), { surface: 'wood', cover: true, walkable: false });
+      });
+      im.castShadow = true; im.receiveShadow = true; im.frustumCulled = true; im.computeBoundingSphere(); this.scene.add(im);
     });
-    ti.castShadow = ci.castShadow = true; ti.receiveShadow = ci.receiveShadow = true;
-    this.scene.add(ti, ci);
+    trunks.castShadow = true; trunks.receiveShadow = true; this.scene.add(trunks);
   }
   bareTrees(points) {
     const mat = pbr('wood', { color: 0x4a3c30 });
@@ -335,12 +428,12 @@ export class Props {
       for (let i = 0; i < 26; i++) { x.strokeStyle = `rgba(${150 + Math.random() * 50},${130 + Math.random() * 40},${80 + Math.random() * 30},1)`; x.lineWidth = 1.5; x.beginPath(); const bx = 4 + Math.random() * 56; x.moveTo(bx, 64); x.quadraticCurveTo(bx + (Math.random() - .5) * 20, 30, bx + (Math.random() - .5) * 26, 4 + Math.random() * 20); x.stroke(); }
       this._grassTex = new THREE.CanvasTexture(c); this._grassTex.colorSpace = THREE.SRGBColorSpace;
     }
-    const mat = new THREE.MeshStandardMaterial({ map: this._grassTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, color: 0xb0a080 });
+    const mat = new THREE.MeshStandardMaterial({ map: this._grassTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, color: 0x8c8470 });
     const inst = new THREE.InstancedMesh(g, mat, count); const d = new THREE.Object3D(); let k = 0;
     for (let i = 0; i < count * 3 && k < count; i++) {
       const x = area.minX + Math.random() * (area.maxX - area.minX), z = area.minZ + Math.random() * (area.maxZ - area.minZ);
       if (area.reject && area.reject(x, z)) continue;
-      d.position.set(x, heightFn(x, z), z); d.rotation.y = Math.random() * 3; const s = 0.6 + Math.random() * 0.9; d.scale.set(s, s, s); d.updateMatrix(); inst.setMatrixAt(k++, d.matrix);
+      d.position.set(x, heightFn(x, z) - 0.06, z); d.rotation.y = Math.random() * 3; const s = 0.6 + Math.random() * 0.9; d.scale.set(s, s, s); d.updateMatrix(); inst.setMatrixAt(k++, d.matrix);
     }
     inst.count = k; inst.receiveShadow = true; this.scene.add(inst);
   }

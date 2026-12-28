@@ -237,9 +237,9 @@ export class GopSector {
   buildGP() {
     const p = this.game.props, w = this.game.world, scene = this.game.renderer.scene;
     const plaster = pbr('plaster', { color: 0xd8d4c4 }); const greenWall = pbr('plaster', { color: 0x9aa58a, key: 'gpgreen' });
-    this.barracks = p.building({ x: 2, z: -24, w: 16, d: 8, h: 3.2, wall: greenWall, roof: 'flat', light: { intensity: 5 }, lit: true,
+    this.barracks = p.building({ roofSnow: true, x: 2, z: -24, w: 16, d: 8, h: 3.2, wall: greenWall, roof: 'flat', light: { intensity: 5 }, lit: true,
       doors: [{ side: 's', at: -4, width: 1.4 }, { side: 'e', at: 0, width: 1.3 }], windows: [{ side: 's', at: 2, width: 1.6 }, { side: 's', at: 5.5, width: 1.6 }, { side: 'n', at: -3, width: 1.4 }, { side: 'n', at: 3, width: 1.4 }] });
-    this.cmd = p.building({ x: -14, z: -32, w: 7, d: 6, h: 3, wall: plaster, roof: 'flat', light: { intensity: 4, color: 0xd8ecff }, lit: true, doors: [{ side: 'e', at: 1, width: 1.2 }], windows: [{ side: 's', at: 0, width: 1.4 }] });
+    this.cmd = p.building({ roofSnow: true, x: -14, z: -32, w: 7, d: 6, h: 3, wall: plaster, roof: 'flat', light: { intensity: 4, color: 0xd8ecff }, lit: true, doors: [{ side: 'e', at: 1, width: 1.2 }], windows: [{ side: 's', at: 0, width: 1.4 }] });
     // interior props
     const fl = this.barracks.userData.floorY;
     for (let i = 0; i < 4; i++) { p.box(V(0.9, 0.5, 2), V(-5 + i * 2.5, fl + 0.25, -26), pbr('fabric', { color: 0x4a5040 }), { surface: 'wood' }); }
@@ -247,7 +247,7 @@ export class GopSector {
     this.cmdRadio = p.radioSet(-15, this.cmd.userData.floorY + 0.8, -34, 0);
     p.box(V(2.4, 0.78, 1), V(-15, this.cmd.userData.floorY + 0.39, -34), pbr('wood', { color: 0x6a5a48 }), { surface: 'wood' });
     // generator shed
-    p.building({ x: 13, z: -33, w: 4, d: 3, h: 2.4, wall: pbr('corrugated', { color: 0x7a8070 }), roof: 'flat', doors: [{ side: 'w', at: 0, width: 1.2 }] });
+    p.building({ roofSnow: true, x: 13, z: -33, w: 4, d: 3, h: 2.4, wall: pbr('corrugated', { color: 0x7a8070 }), roof: 'flat', doors: [{ side: 'w', at: 0, width: 1.2 }] });
     this.genPos = V(13, this.hf(13, -33) + 1, -33);
     // compound fence & gate
     p.fence(-22, -12, -22, -45, { height: 2.2, wire: false }); p.fence(24, -12, 24, -45, { height: 2.2, wire: false });
@@ -281,7 +281,7 @@ export class GopSector {
   buildOP() {
     const p = this.game.props, scene = this.game.renderer.scene, L = LAYOUT;
     const conc = pbr('concrete', { color: 0x9a9a92, key: 'op' });
-    this.opBunker = p.building({ x: 77, z: -36, w: 6.5, d: 5, h: 2.4, wall: conc, roof: 'flat', light: { intensity: 2.2, color: 0xffd0a0 }, lit: false,
+    this.opBunker = p.building({ roofSnow: true, x: 77, z: -36, w: 6.5, d: 5, h: 2.4, wall: conc, roof: 'flat', light: { intensity: 2.2, color: 0xffd0a0 }, lit: false,
       doors: [{ side: 'w', at: -1, width: 1.2 }], windows: [{ side: 'n', at: -1.5, width: 1.4, sill: 1.2, height: 0.35 }, { side: 'n', at: 1.5, width: 1.4, sill: 1.2, height: 0.35 }, { side: 'e', at: 0, width: 1.2, sill: 1.2, height: 0.35 }] });
     const fy = this.opBunker.userData.floorY;
     // earth cover on roof
@@ -329,11 +329,11 @@ export class GopSector {
       { x: 99, z: 70, w: 9, d: 6, rotQ: 0, doors: [{ side: 'w', at: 0, width: 1.2 }], windows: [{ side: 'n', at: -2, width: 1.5 }, { side: 's', at: 2, width: 1.5 }] },
       { x: 104, z: 88, w: 8, d: 6, rotQ: 0, doors: [{ side: 'w', at: -1, width: 1.2 }], windows: [{ side: 'n', at: 1, width: 1.5 }] },
     ];
-    this.houses = houses.map((h, i) => p.building({ ...h, h: 2.8, wall: walls[i % 3], roof: 'hip', roofColor: roofCols[i % 4], roofHeight: 1.5 + (i % 2) * 0.3 }));
+    this.houses = houses.map((h, i) => p.building({ roofSnow: true, ...h, h: 2.8, wall: walls[i % 3], roof: 'hip', roofColor: roofCols[i % 4], roofHeight: 1.5 + (i % 2) * 0.3 }));
     // village hall (2-storey look, flat roof) and shop with signage
-    this.hall = p.building({ x: 80, z: 86, w: 14, d: 9, h: 3.6, wall: pbr('plaster', { color: 0xd6d2c2, key: 'hall' }), roof: 'flat', doors: [{ side: 'n', at: 0, width: 2 }, { side: 'w', at: 2, width: 1.2 }], windows: [{ side: 'n', at: -4.5, width: 2 }, { side: 'n', at: 4.5, width: 2 }, { side: 'e', at: 0, width: 1.6 }] });
+    this.hall = p.building({ roofSnow: true, x: 80, z: 86, w: 14, d: 9, h: 3.6, wall: pbr('plaster', { color: 0xd6d2c2, key: 'hall' }), roof: 'flat', doors: [{ side: 'n', at: 0, width: 2 }, { side: 'w', at: 2, width: 1.2 }], windows: [{ side: 'n', at: -4.5, width: 2 }, { side: 'n', at: 4.5, width: 2 }, { side: 'e', at: 0, width: 1.6 }] });
     p.sign(80, 81.0, '대암리 마을회관', { bg: '#e8e4d8', fg: '#2a3a5a', rotY: Math.PI, w: 3.2, h: 0.7, height: 3.0 });
-    this.shop = p.building({ x: 66, z: 90, w: 8, d: 6, h: 3, wall: pbr('plaster', { color: 0xe6e2d2, key: 'shop' }), roof: 'flat', doors: [{ side: 'n', at: 0, width: 1.8 }], windows: [{ side: 'n', at: -2.6, width: 1.8 }, { side: 'n', at: 2.6, width: 1.8 }] });
+    this.shop = p.building({ roofSnow: true, x: 66, z: 90, w: 8, d: 6, h: 3, wall: pbr('plaster', { color: 0xe6e2d2, key: 'shop' }), roof: 'flat', doors: [{ side: 'n', at: 0, width: 1.8 }], windows: [{ side: 'n', at: -2.6, width: 1.8 }, { side: 'n', at: 2.6, width: 1.8 }] });
     p.sign(66, 86.8, '대암상회', { sub: '식품 · 잡화 · 농자재', bg: '#1d4f8a', rotY: Math.PI, w: 3, h: 0.8, height: 3.2 });
     // low stone/block yard walls (cover)
     const blk = pbr('concrete', { color: 0xb0aca0, key: 'blk' });
@@ -390,12 +390,12 @@ export class GopSector {
     for (let i = 0; i < 220; i++) { const x = rnd(-195, 195), z = rnd(-170, -70); if (!blocked(x, z)) pines.push({ x, z, s: rnd(0.9, 1.6), collide: z > -95 }); }
     // south woods
     for (let i = 0; i < 260; i++) { const x = rnd(-195, 195), z = rnd(-40, 225); if (!blocked(x, z) && !(x > 45 && x < 125 && z > 25 && z < 105)) pines.push({ x, z, s: rnd(0.8, 1.4) }); }
-    p.pineForest(pines);
+    p.pineForest(pines, { snow: true });
     p.bareTrees([[50, 40], [108, 40], [112, 96], [55, 94], [70, 102], [-30, -20], [30, -38], [92, 30]].map(([x, z]) => ({ x, z, s: rnd(0.8, 1.2) })));
     const rocks = []; for (let i = 0; i < 90; i++) { const x = rnd(-180, 180), z = rnd(-60, 220); if (!blocked(x, z)) rocks.push({ x, z, r: rnd(0.4, 1.3) }); }
     rocks.push({ x: 66, z: -30, r: 1.2 }, { x: 88, z: -30, r: 1.0 }, { x: 64, z: -22, r: 1.4 }, { x: 86, z: 20, r: 1.2 }, { x: 70, z: 18, r: 1.1 }, { x: 95, z: 10, r: 1.3 });
     p.rocks(rocks);
-    p.grassTufts(Math.floor(5000 * ({ low: 0.3, medium: 0.6, high: 1 }[settings.data.graphics.effects] ?? 1)), { minX: -150, maxX: 150, minZ: -55, maxZ: 200, reject: (x, z) => nearRoad(x, z) }, this.hf);
+    p.grassTufts(Math.floor(2600 * ({ low: 0.3, medium: 0.6, high: 1 }[settings.data.graphics.effects] ?? 1)), { minX: -150, maxX: 150, minZ: -55, maxZ: 200, reject: (x, z) => nearRoad(x, z) }, this.hf);
   }
 
   // ---------------- dynamic level state ----------------
