@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS = {
   graphics: {
     preset: 'high',
     renderScale: 1.0,        // browser equivalent of "resolution": internal render resolution scale
+    dynamicRes: true,        // lower the render scale under load to hold the frame rate, raise it back with headroom
     fullscreen: false,
     shadows: 'high',          // off | medium | high | ultra
     textures: 'high',         // low | medium | high (procedural texture resolution)

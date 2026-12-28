@@ -25,7 +25,7 @@ export async function runBenchmark(game) {
   overlay.style.cssText = 'position:fixed;left:12px;top:12px;z-index:99;background:rgba(0,0,0,.78);color:#dfe;font:12px/1.5 monospace;padding:10px 14px;max-width:760px;white-space:pre-wrap';
   document.body.appendChild(overlay);
   const say = (s) => { overlay.textContent = s; };
-  const rows = [];
+  const rows = []; const dyn = g.dynamicRes; g.dynamicRes = false;   // measure at the chosen scale
   for (const [mission, cp, label] of SCENES) {
     say(`BENCHMARK  ${rows.length + 1}/${SCENES.length}  ${mission} · ${label}\nGPU: ${gpu}\n로딩 중…`);
     saves.data.unlocked = Array.from(new Set([...saves.data.unlocked, mission]));
@@ -53,6 +53,7 @@ export async function runBenchmark(game) {
     say(`BENCHMARK  ${rows.length}/${SCENES.length}\n` + rows.map(fmt).join('\n'));
   }
   game.teardownMission(); saves.data.checkpoint = null; saves.persist();
+  g.dynamicRes = dyn;
   const report = { gpu, ua: navigator.userAgent, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}`, settings: { preset: g.preset, renderScale: g.renderScale, shadows: g.shadows, textures: g.textures, effects: g.effects, post: g.post }, scenes: rows, date: new Date().toISOString() };
   const ok = rows.filter((r) => r.fps); const avgFps = ok.reduce((a, r) => a + r.fps, 0) / Math.max(1, ok.length); const minLow = Math.min(...ok.map((r) => r.low1));
   const verdict = minLow >= 55 ? '이 설정으로 60fps 유지 가능' : minLow >= 40 ? '대체로 원활 — 일부 장면에서 그림자를 한 단계 낮추면 안정적' : '프리셋 또는 렌더 스케일을 낮추는 것을 권장';

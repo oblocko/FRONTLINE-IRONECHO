@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pbr } from '../render/TextureFactory.js';
-import { cloneGun, cloneRaw, rawScene } from '../gear/GearLib.js';
+import { cloneGun, cloneRaw, rawScene, bakedHandFit } from '../gear/GearLib.js';
 import { ArmsRig, aimIndex, placeHand, seatPalm, solveGrip, setHandPose, handCapsules, ContactField, POSES, clonePose, setGloveColors } from './FPHands.js';
 
 // ---------- materials ----------
@@ -325,10 +325,41 @@ function fieldOf(root, skip, space = root) {
 function fitHands(g, key, exclude = []) {
   const spec = GRIPS[key] || GRIPS.proc_rifle; const u = g.userData; const m = mats();
   g.updateMatrixWorld(true);
-  const field = fieldOf(g, exclude);
   // firing hand on the pistol grip
   const rig = new ArmsRig(rawScene('fparms'), m.sleeveArm); if (!rig.ok) return;
   g.add(rig.root); const right = rig.hands.right, left = rig.hands.left; g.add(right, left);
+  const fit = handFit(key, spec) || solveFit(g, key, spec, exclude, right, left);
+  right.position.fromArray(fit.r.p); right.quaternion.fromArray(fit.r.q);
+  const rPose = fit.r.pose, rIdxOff = fit.r.off, lPose = fit.l.pose, report = fit.report;
+  const gripPos = V3().fromArray(fit.l.p), gripQuat = new THREE.Quaternion().fromArray(fit.l.q);
+  const magHand = fit.mag ? { pos: V3().fromArray(fit.mag.p), quat: new THREE.Quaternion().fromArray(fit.mag.q), pose: fit.mag.pose } : null;
+  // hooking the charging handle / racking the slide: palm down over the top, fingers to the right
+  const hookQuat = (() => { const t = new THREE.Object3D(); placeHand(t, V3(0, 0, 0), V3(1, 0, 0.25), V3(0, 1, 0)); return t.quaternion.clone(); })();
+  // the wrist from the middle phalanx of the middle finger (the part that hooks) in that orientation
+  const hookKnuckle = left.userData.knuckle.clone(); hookKnuckle.z -= 0.03; hookKnuckle.y -= 0.022; hookKnuckle.applyQuaternion(hookQuat);
+  left.position.copy(gripPos); left.quaternion.copy(gripQuat); setHandPose(left, lPose); left.updateMatrixWorld(true);
+  setHandPose(right, rPose);
+  const elbows = { right: spec.elbowR.clone(), left: spec.elbowL.clone(), rightShoulder: spec.shoulderR.clone(), leftShoulder: spec.shoulderL.clone() };
+  rig.update(g, elbows);
+  Object.assign(u, { rightHand: right, leftHand: left, leftHandBase: gripPos.clone(), leftHandQuat: gripQuat.clone(), leftGripPose: clonePose(lPose), rightGripPose: clonePose(rPose), rightIndexOff: rIdxOff,
+    leftMag: magHand, leftHook: { quat: hookQuat, wristFromHook: hookKnuckle.negate(), pose: clonePose(key.includes('pistol') || key === 'g17' ? POSES.rack : POSES.hook) },
+    armsRig: rig, elbows, handReport: report });
+}
+// The contact solve (distance fields over every gun triangle, flood fills per digit) costs seconds of CPU, and its
+// result only depends on the gun model and its GRIPS entry: it runs once and is kept for the session and, keyed by
+// a hash of the spec, in localStorage for later visits.
+const FIT_VER = 3, FIT_MEM = new Map();
+export const handFitsSolved = () => Object.fromEntries(FIT_MEM);
+const fitKey = (key, spec) => { const t = FIT_VER + key + JSON.stringify(spec); let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return `fie.handfit.${key}.${(h >>> 0).toString(36)}`; };
+function handFit(key, spec) {
+  const k = fitKey(key, spec); if (FIT_MEM.has(k)) return FIT_MEM.get(k);
+  const baked = bakedHandFit(k); if (baked) { FIT_MEM.set(k, baked); return baked; }
+  try { const v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && v.r && v.l) { FIT_MEM.set(k, v); return v; } } catch { /* private mode */ }
+  return null;
+}
+function solveFit(g, key, spec, exclude, right, left) {
+  const u = g.userData;
+  const field = fieldOf(g, exclude);
   { const r = spec.right.rake * DEG, up = V3(0, Math.cos(r), -Math.sin(r)), fwd = V3(0, -Math.sin(r), -Math.cos(r)), side = V3(1, 0, 0);
     const q = new THREE.Quaternion().setFromAxisAngle(up, (spec.right.roll || 0) * DEG).multiply(new THREE.Quaternion().setFromAxisAngle(side, (spec.right.pitch ?? 15) * DEG));
     putHand(right, spec.right.knuckle, fwd.applyQuaternion(q), side.clone().applyQuaternion(q)); }
@@ -369,17 +400,11 @@ function fitHands(g, key, exclude = []) {
       report.mag = { seat: ms, digits: left.userData.report };
     }
   }
-  // hooking the charging handle / racking the slide: palm down over the top, fingers to the right
-  const hookQuat = (() => { const t = new THREE.Object3D(); placeHand(t, V3(0, 0, 0), V3(1, 0, 0.25), V3(0, 1, 0)); return t.quaternion.clone(); })();
-  // the wrist from the middle phalanx of the middle finger (the part that hooks) in that orientation
-  const hookKnuckle = left.userData.knuckle.clone(); hookKnuckle.z -= 0.03; hookKnuckle.y -= 0.022; hookKnuckle.applyQuaternion(hookQuat);
-  left.position.copy(gripPos); left.quaternion.copy(gripQuat); setHandPose(left, lPose); left.updateMatrixWorld(true);
-  setHandPose(right, rPose);
-  const elbows = { right: spec.elbowR.clone(), left: spec.elbowL.clone(), rightShoulder: spec.shoulderR.clone(), leftShoulder: spec.shoulderL.clone() };
-  rig.update(g, elbows);
-  Object.assign(u, { rightHand: right, leftHand: left, leftHandBase: gripPos.clone(), leftHandQuat: gripQuat.clone(), leftGripPose: clonePose(lPose), rightGripPose: clonePose(rPose), rightIndexOff: rIdxOff,
-    leftMag: magHand, leftHook: { quat: hookQuat, wristFromHook: hookKnuckle.negate(), pose: clonePose(key.includes('pistol') || key === 'g17' ? POSES.rack : POSES.hook) },
-    armsRig: rig, elbows, handReport: report });
+  const fit = { r: { p: right.position.toArray(), q: right.quaternion.toArray(), pose: rPose, off: rIdxOff }, l: { p: gripPos.toArray(), q: gripQuat.toArray(), pose: lPose },
+    mag: magHand && { p: magHand.pos.toArray(), q: magHand.quat.toArray(), pose: magHand.pose }, report };
+  const k = fitKey(key, spec); FIT_MEM.set(k, fit);
+  try { localStorage.setItem(k, JSON.stringify(fit)); } catch { /* quota / private mode */ }
+  return fit;
 }
 
 // ======================================================================

@@ -165,6 +165,7 @@ export class Game {
     const cp = checkpointId ? saves.data.checkpoint : null;
     if (cp && cp.missionId === id && cp.weapons) this.pendingWeapons = cp.weapons;
     this.checkpointId = checkpointId || p.mod.SEGMENTS[0].id;
+    await this.renderer.precompile();
     this.state = 'playing';
     this.ui.setHUDVisible(true);
     this.lockPointer();

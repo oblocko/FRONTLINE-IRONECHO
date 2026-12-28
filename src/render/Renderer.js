@@ -144,6 +144,19 @@ export class Renderer {
   }
 
   // opts: { start, end (metres), radius (px) } or null to switch it off
+  // Compile every shader program the level and the viewmodel need while the loading screen is still up (parallel
+  // compile where the driver supports it), so the first look at a material or a hidden effect doesn't stall a frame.
+  async precompile(timeoutMs = 10000) {
+    const r = this.renderer, hidden = [];
+    const show = (root) => root.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    show(this.scene); show(this.vmScene);
+    try {
+      const job = Promise.all([r.compileAsync(this.scene, this.camera), r.compileAsync(this.vmScene, this.vmCamera)]);
+      for (const o of hidden) o.visible = false;   // compileAsync collects its materials synchronously
+      hidden.length = 0;
+      await Promise.race([job, new Promise((res) => setTimeout(res, timeoutMs))]);
+    } catch (e) { console.warn('precompile', e); } finally { for (const o of hidden) o.visible = false; }
+  }
   setDistanceBlur(opts) {
     this.dblur.enabled = !!opts; if (!opts) return;
     const u = this.dblur.uniforms; u.start.value = opts.start ?? 150; u.end.value = opts.end ?? 600; u.radius.value = opts.radius ?? 2.5;
@@ -164,7 +177,8 @@ export class Renderer {
   }
   resize() {
     const g = settings.data.graphics;
-    const scale = Math.min(2, (window.devicePixelRatio || 1)) * (g.renderScale || 1);
+    // HiDPI: past 1.5× the extra pixels cost far more than they show through MSAA + post
+    const scale = Math.min(1.5, (window.devicePixelRatio || 1)) * (g.renderScale || 1) * (this.dynScale ?? 1);
     this.renderer.setPixelRatio(scale);
     this.renderer.setSize(innerWidth, innerHeight);
     this.composer.setPixelRatio(scale);
@@ -173,8 +187,25 @@ export class Renderer {
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
     this.vmCamera.aspect = this.camera.aspect; this.vmCamera.updateProjectionMatrix();
   }
+  // Dynamic resolution (as console/PC shooters do): the frame time is averaged over a second; slow frames step the
+  // render scale down by 10 % (to 60 %), sustained headroom steps it back up. Steps are slow and few, because every
+  // change reallocates the render targets.
+  dynamicRes(dt) {
+    const g = settings.data.graphics;
+    if (!g.dynamicRes) { if (this.dynScale !== 1) { this.dynScale = 1; this.resize(); } return; }
+    if (dt <= 0 || dt > 0.25) return;   // tab switches, loading stalls
+    this._drT = (this._drT || 0) + dt; this._drN = (this._drN || 0) + 1; this._drS = (this._drS || 0) + dt;
+    if (this._drT < 1.2) return;
+    const avg = this._drS / this._drN; this._drT = this._drS = this._drN = 0;
+    const target = g.frameLimit ? 1 / g.frameLimit : 1 / 60; const s0 = this.dynScale ?? 1;
+    let s = s0;
+    if (avg > target * 1.18) s = Math.max(0.6, s0 - 0.1);
+    else if (avg < target * 0.85 && s0 < 1) s = Math.min(1, s0 + 0.05);
+    if (s !== s0) { this.dynScale = s; this.resize(); }
+  }
   render(dt, time, showViewmodel = true) {
     this.renderer.info.reset();
+    this.dynamicRes(dt);
     const u = this.grade.uniforms;
     u.time.value = time; u.damage.value = this.fx.damage; u.flash.value = this.fx.flash; u.desat.value = this.fx.desat;
     u.letterbox.value = this.fx.letterbox; u.aberration.value = this.fx.aberration; u.blur.value = this.fx.blur;

@@ -3,7 +3,7 @@
 // support hand at (0,-0.03,0.25). Each entry: rot (Euler applied to the raw scene), len (overall length in m),
 // off (metres, added after the bbox centre is moved to the origin), muzzle (z of the muzzle in the frame).
 import * as THREE from 'three';
-import { loadGLTF } from '../core/Assets.js';
+import { loadGLTF, assetURL } from '../core/Assets.js';
 
 export const GUNS = {
   k2c1:  { file: 'gear/k2c1.glb',  rot: [0, Math.PI, 0], len: 0.98, off: [0, -0.01, 0.155], muzzle: 0.645, muzzleY: 0.04 },
@@ -90,8 +90,13 @@ export function armorPart(n) { return armorCache[n] || null; }
 // ---- raw scenes for the first-person attachments / sidearm (fitted by the viewmodel builders) ----
 const RAW = { g17: 'gear/g17.glb', eotech: 'gear/eotech.glb', kamaz: 'gear/kamaz.glb', mansv: 'gear/mansv.glb', uh60: 'gear/uh60.glb', ddg51: 'gear/ddg51.glb', lcu: 'gear/lcu.glb', fpvdrone: 'gear/fpvdrone.glb', fparms: 'gear/fparms.glb' };
 const rawCache = {};
+// baked first-person hand fits (see WeaponModels fitHands); a missing or stale file just means a live solve
+const handFits = {};
+export function bakedHandFit(k) { return handFits[k] || null; }
+let fitsLoaded = null;
+const loadHandFits = () => fitsLoaded || (fitsLoaded = fetch(assetURL('gear/handfit.json')).then((r) => (r.ok ? r.json() : {})).then((j) => { Object.assign(handFits, j); }).catch(() => {}));
 export async function loadRawGear() {
-  await Promise.all(Object.entries(RAW).map(async ([n, f]) => { try { const g = await loadGLTF(f); g.scene.updateMatrixWorld(true); rawCache[n] = g.scene; } catch (e) { console.warn('gear load failed', n, e); } }));
+  await Promise.all([loadHandFits(), ...Object.entries(RAW).map(async ([n, f]) => { try { const g = await loadGLTF(f); g.scene.updateMatrixWorld(true); rawCache[n] = g.scene; } catch (e) { console.warn('gear load failed', n, e); } })]);
 }
 export function rawScene(n) { return rawCache[n] || null; }
 export function cloneRaw(n) { const s = rawCache[n]; return s ? s.clone(true) : null; }

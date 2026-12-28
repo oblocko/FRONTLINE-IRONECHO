@@ -261,7 +261,8 @@ export class UI {
       if (tab === 'graphics') {
         body.append(
           seg('그래픽 프리셋', 'graphics.preset', Object.keys(QUALITY_PRESETS).map((k) => [k, k.toUpperCase()])),
-          slider('해상도 (렌더 스케일)', 'graphics.renderScale', 0.5, 1.5, 0.05, (v) => `${Math.round(v * 100)}%`, `내부 렌더 해상도: ${Math.round(innerWidth * Math.min(2, devicePixelRatio) * S.graphics.renderScale)}×${Math.round(innerHeight * Math.min(2, devicePixelRatio) * S.graphics.renderScale)} (브라우저에서는 디스플레이 해상도 대신 렌더 스케일로 제어)`),
+          slider('해상도 (렌더 스케일)', 'graphics.renderScale', 0.5, 1.5, 0.05, (v) => `${Math.round(v * 100)}%`, `내부 렌더 해상도: ${Math.round(innerWidth * Math.min(1.5, devicePixelRatio) * S.graphics.renderScale)}×${Math.round(innerHeight * Math.min(1.5, devicePixelRatio) * S.graphics.renderScale)} (브라우저에서는 디스플레이 해상도 대신 렌더 스케일로 제어)`),
+          seg('동적 해상도', 'graphics.dynamicRes', [[true, 'ON'], [false, 'OFF']], '프레임이 떨어지면 렌더 해상도를 자동으로 낮춰 60fps를 유지하고, 여유가 생기면 되돌립니다'),
           seg('전체 화면', 'graphics.fullscreen', [[true, 'ON'], [false, 'OFF']]),
           seg('텍스처 품질', 'graphics.textures', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], '다음 레벨 로드 시 적용 (절차적 텍스처 재생성)'),
           seg('그림자 품질', 'graphics.shadows', [['off', 'OFF'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']]),
