@@ -342,7 +342,7 @@ export class Game {
     if (limit > 0 && now - this.last < 1000 / limit - 1) return;
     let dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     if (dt <= 0) return;
-    this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc > 1) { this.perfEl.textContent = `${Math.round(this.fpsN / this.fpsAcc)} FPS · ${this.renderer.info.render.calls} DC`; this.fpsAcc = 0; this.fpsN = 0; }
+    this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc > 1) { this.perfEl.style.display = settings.data.graphics.showPerf ? '' : 'none'; this.perfEl.textContent = `${Math.round(this.fpsN / this.fpsAcc)} FPS · ${this.renderer.info.render.calls} DC`; this.fpsAcc = 0; this.fpsN = 0; }
     this.input.pollGamepad();
     if (this.input.pad && this.input.padPressed.has('pause') && this.state === 'playing') this.pause();
     const lb = this.renderer.fx.letterboxTarget;

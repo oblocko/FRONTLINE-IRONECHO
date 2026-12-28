@@ -16,6 +16,34 @@ const h = (html) => { const t = document.createElement('template'); t.innerHTML 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+// Briefing tactical maps (normalised 0..1 canvas coordinates). route: the path; wp[i]: route index of objective i.
+const BRIEF_MAPS = {
+  m02: { route: [[0.08, 0.78], [0.22, 0.7], [0.36, 0.58], [0.5, 0.52], [0.62, 0.4], [0.74, 0.32], [0.86, 0.22]], wp: [1, 2, 3, 4, 5, 6],
+    features: [{ type: 'blocks', rects: [[0.12, 0.2, 0.12, 0.14], [0.3, 0.16, 0.1, 0.2], [0.44, 0.62, 0.14, 0.12], [0.64, 0.54, 0.1, 0.16], [0.78, 0.44, 0.12, 0.12], [0.2, 0.84, 0.16, 0.08]] },
+      { type: 'road', pts: [[0, 0.8], [0.3, 0.64], [0.6, 0.44], [1, 0.18]], w: 9 }, { type: 'label', text: '연서 도심 · 정전 구역', x: 0.06, y: 0.12 }] },
+  m03: { route: [[0.12, 0.82], [0.24, 0.66], [0.42, 0.5], [0.6, 0.46], [0.78, 0.7]], wp: [1, 2, 3, 4],
+    features: [{ type: 'water', pts: [[0, 0.36], [0.3, 0.4], [0.55, 0.34], [1, 0.4], [1, 0.48], [0.55, 0.42], [0.3, 0.48], [0, 0.44]] },
+      { type: 'road', pts: [[0.6, 0.1], [0.6, 0.9]], w: 5 }, { type: 'label', text: '한탄강', x: 0.82, y: 0.38, col: 'rgba(120,180,210,0.6)' }, { type: 'line', pts: [[0, 0.3], [1, 0.28]], label: '적 접근로', col: 'rgba(255,90,74,0.45)' }] },
+  m04: { route: [[0.06, 0.2], [0.3, 0.3], [0.46, 0.46], [0.62, 0.56], [0.78, 0.66], [0.86, 0.78]], wp: [0, 2, 3, 4, 5],
+    features: [{ type: 'water', pts: [[0, 0], [0.55, 0], [0.4, 0.3], [0.2, 0.42], [0, 0.5]] }, { type: 'blocks', rects: [[0.66, 0.6, 0.08, 0.06], [0.76, 0.56, 0.1, 0.06], [0.7, 0.74, 0.12, 0.08]] },
+      { type: 'label', text: '서해 · 상륙 지대', x: 0.06, y: 0.44, col: 'rgba(120,180,210,0.6)' }, { type: 'label', text: '항만', x: 0.86, y: 0.62 }] },
+  m05: { route: [[0.1, 0.7], [0.26, 0.58], [0.4, 0.66], [0.56, 0.5], [0.7, 0.36], [0.88, 0.24]], wp: [1, 2, 3, 4, 5],
+    features: [{ type: 'water', pts: [[0, 0.86], [0.5, 0.8], [1, 0.84], [1, 0.9], [0.5, 0.86], [0, 0.92]] }, { type: 'blocks', rects: [[0.14, 0.4, 0.1, 0.1], [0.3, 0.3, 0.12, 0.14], [0.46, 0.62, 0.12, 0.1], [0.62, 0.18, 0.1, 0.12], [0.74, 0.46, 0.12, 0.12]] },
+      { type: 'road', pts: [[0, 0.62], [0.4, 0.62], [0.6, 0.44], [1, 0.3]], w: 7 }, { type: 'label', text: 'SEINE', x: 0.06, y: 0.84, col: 'rgba(120,180,210,0.6)' }] },
+  m06: { route: [[0.12, 0.3], [0.24, 0.4], [0.36, 0.36], [0.52, 0.52], [0.7, 0.62], [0.84, 0.7]], wp: [1, 2, 3, 4, 5],
+    features: [{ type: 'water', pts: [[0.6, 1], [0.8, 0.82], [1, 0.76], [1, 1]] }, { type: 'blocks', rects: [[0.1, 0.46, 0.1, 0.12], [0.26, 0.5, 0.1, 0.1], [0.4, 0.2, 0.14, 0.1], [0.6, 0.36, 0.1, 0.14], [0.68, 0.7, 0.14, 0.08]] },
+      { type: 'road', pts: [[0, 0.36], [0.5, 0.44], [0.8, 0.66]], w: 6 }, { type: 'label', text: '야시장', x: 0.3, y: 0.32 }, { type: 'label', text: '부두 · 창고', x: 0.74, y: 0.84, col: 'rgba(120,180,210,0.6)' }] },
+  m07: { route: [[0.5, 0.9], [0.5, 0.74], [0.5, 0.52], [0.62, 0.34], [0.5, 0.22], [0.3, 0.3], [0.14, 0.42]], wp: [1, 2, 3, 4, 5, 6],
+    features: [{ type: 'blocks', rects: [[0.42, 0.18, 0.16, 0.6], [0.16, 0.14, 0.16, 0.2], [0.7, 0.2, 0.18, 0.24], [0.68, 0.6, 0.2, 0.2], [0.12, 0.56, 0.2, 0.22]] },
+      { type: 'road', pts: [[0, 0.88], [1, 0.88]], w: 9 }, { type: 'road', pts: [[0.36, 0], [0.36, 1]], w: 6 }, { type: 'label', text: '애셔 타워', x: 0.44, y: 0.15 }, { type: 'line', pts: [[0.05, 0.46], [0.5, 0.26]], label: '지하 선로', col: 'rgba(127,211,255,0.4)' }] },
+  m08: { route: [[0.08, 0.86], [0.18, 0.7], [0.32, 0.6], [0.46, 0.48], [0.56, 0.42], [0.66, 0.3], [0.78, 0.22], [0.9, 0.36]], wp: [1, 2, 3, 4, 5, 6, 7],
+    features: [{ type: 'water', pts: [[0, 1], [0, 0.78], [0.12, 0.84], [0.3, 0.92], [0.5, 1]] }, { type: 'blocks', rects: [[0.4, 0.38, 0.22, 0.16], [0.7, 0.16, 0.1, 0.08]] },
+      { type: 'road', pts: [[0.62, 0.3], [0.8, 0.26], [1, 0.4]], w: 6 }, { type: 'label', text: 'NORTH ATLANTIC', x: 0.03, y: 0.97, col: 'rgba(120,180,210,0.6)' }, { type: 'label', text: '데이터 시설', x: 0.42, y: 0.36 }] },
+  m09: { route: [[0.1, 0.84], [0.2, 0.72], [0.34, 0.56], [0.5, 0.44], [0.56, 0.36], [0.64, 0.3], [0.7, 0.4], [0.86, 0.62]], wp: [1, 2, 3, 4, 5, 6, 7],
+    features: [{ type: 'road', pts: [[0, 0.9], [0.2, 0.72], [0.5, 0.44]], w: 5 }, { type: 'blocks', rects: [[0.5, 0.3, 0.16, 0.12]] },
+      { type: 'line', pts: [[0.3, 0.2], [0.9, 0.5]], label: '능선', col: 'rgba(230,240,255,0.35)' }, { type: 'label', text: '가령 중계소', x: 0.52, y: 0.27 }, { type: 'label', text: '폐광', x: 0.86, y: 0.68 }] },
+};
+
 export class UI {
   constructor(game) {
     this.game = game; this.root = $('#ui'); this.screens = {};
@@ -56,7 +84,7 @@ export class UI {
           ${FREE_ROAM_MENU ? '<button class="btn" data-a="freeroam"><span class="idx">06</span>FREE ROAM<span class="sub">서울 대도시 자유 탐험</span></button>' : ''}
           <button class="btn" data-a="exit" data-snd="back"><span class="idx">${FREE_ROAM_MENU ? '07' : '06'}</span>EXIT<span class="sub">종료</span></button>
         </nav>
-        <div class="foot">VERSION ${VERSION} · BUILD ${BUILD}<br/>MISSIONS 01–07 PLAYABLE<br/>ALL CHARACTERS AND EVENTS ARE FICTIONAL</div>
+        <div class="foot">VERSION ${VERSION} · BUILD ${BUILD}<br/>MISSIONS 01–09 PLAYABLE<br/>ALL CHARACTERS AND EVENTS ARE FICTIONAL</div>
       </div>
       <div class="center"><div class="reticle-deco"></div></div>
       <div class="right">
@@ -151,7 +179,7 @@ export class UI {
       const done = saves.data.completed[id]; const playable = m.status === 'playable'; const unlocked = saves.isUnlocked(id);
       $('.info', el).innerHTML = `<div class="tag">MISSION ${m.num} · ${esc(m.location)}</div><h3 style="margin:6px 0;letter-spacing:.1em">${m.title} <span style="color:var(--muted);font-weight:400">${m.ko}</span></h3>
         <p>${esc(m.summary)}</p><p class="mono" style="font-size:12px;color:var(--muted)">${m.date} · ${m.time} · ${esc(m.weather)}</p>
-        ${done ? `<p class="mono" style="font-size:12px;color:#7fd3ff">최고 기록 ${fmtTime(done.best ?? done.time)} · 사살 ${done.kills} · 명중률 ${done.accuracy}%</p>` : ''}
+        ${done ? `<p class="mono" style="font-size:12px;color:#7fd3ff">최고 기록 ${fmtTime(done.best ?? done.time)} · 사살 ${done.kills ?? '—'} · 명중률 ${done.accuracy != null ? done.accuracy + '%' : '—'}</p>` : ''}
         ${!playable ? `<p style="color:var(--warn);font-size:13px">이 임무는 시나리오·레벨 설계가 완료되었으나(docs/CAMPAIGN.md) 아직 플레이 가능한 레벨로 제작되지 않았습니다.</p>` : ''}`;
       const btns = $('.act-btns', el); btns.innerHTML = '';
       const b = h(`<button class="btn primary">${playable ? (unlocked ? 'BRIEFING ▸' : 'LOCKED') : 'IN PRODUCTION'}</button>`);
@@ -227,8 +255,29 @@ export class UI {
       g.strokeStyle = 'rgba(200,240,106,0.6)'; g.lineWidth = 1.5 * dp; g.beginPath(); g.moveTo(0.05 * W, 0.62 * H); g.lineTo(0.35 * W, 0.42 * H); g.lineTo(0.5 * W, 0.36 * H); g.lineTo(0.66 * W, 0.37 * H); g.lineTo(0.62 * W, 0.6 * H); g.lineTo(0.72 * W, 0.84 * H); g.stroke();
       pt(0.35, 0.42, '3소초 GP-3'); pt(0.5, 0.35, 'SENSOR LINE'); pt(0.66, 0.37, 'OP 백두-3', '#ffb347'); pt(0.62, 0.62, '민통선 마을'); pt(0.72, 0.84, 'RALLY / EXFIL');
     } else {
+      // tactical overlay: terrain feature + the objective route, one waypoint per objective (hand-placed per mission)
+      const cfg = BRIEF_MAPS[m.id];
       g.fillStyle = 'rgba(200,240,106,0.6)'; g.fillText(m.locEn.toUpperCase(), 20 * dp, 30 * dp);
-      g.fillStyle = 'rgba(255,179,71,0.8)'; g.fillText('LEVEL IN PRODUCTION', 20 * dp, 50 * dp);
+      if (cfg) {
+        const P = (x, y) => [x * W, y * H];
+        const line = (pts, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w * dp; g.setLineDash(dash ? dash.map((v) => v * dp) : []); g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, ...P(x, y))); g.stroke(); g.setLineDash([]); };
+        for (const f of cfg.features || []) {
+          if (f.type === 'water') { g.fillStyle = 'rgba(70, 120, 150, 0.16)'; g.beginPath(); f.pts.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, ...P(x, y))); g.closePath(); g.fill(); line([...f.pts, f.pts[0]], 'rgba(110,170,200,0.35)', 1); }
+          if (f.type === 'road') line(f.pts, 'rgba(190, 200, 190, 0.18)', f.w || 6);
+          if (f.type === 'blocks') { g.strokeStyle = 'rgba(190,200,190,0.16)'; g.lineWidth = 1 * dp; for (const [x, y, w, h] of f.rects) g.strokeRect(x * W, y * H, w * W, h * H); }
+          if (f.type === 'line') { line(f.pts, f.col || 'rgba(255, 90, 74, 0.55)', 2, [8, 6]); if (f.label) { g.fillStyle = f.col || 'rgba(255,90,74,0.8)'; g.fillText(f.label, ...P(f.pts[0][0] + 0.02, f.pts[0][1] - 0.02)); } }
+          if (f.type === 'label') { g.fillStyle = f.col || 'rgba(160,190,175,0.45)'; g.fillText(f.text, ...P(f.x, f.y)); }
+        }
+        line(cfg.route, 'rgba(200,240,106,0.6)', 1.5);
+        g.font = `${10.5 * dp}px monospace`;
+        m.objectives.forEach((o, i) => {
+          const [x, y] = cfg.route[Math.min(cfg.route.length - 1, cfg.wp[i] ?? i)]; const col = i === m.objectives.length - 1 ? '#ffb347' : '#c8f06a';
+          g.strokeStyle = col; g.lineWidth = 1.5 * dp; g.beginPath(); g.arc(x * W, y * H, 7 * dp, 0, 7); g.stroke();
+          g.fillStyle = col; g.fillText(String(i + 1).padStart(2, '0'), x * W - 6 * dp, y * H + 3.5 * dp);
+          const tx = x > 0.7 ? x * W - 14 * dp - g.measureText(o).width : x * W + 14 * dp; g.fillText(o, tx, y * H + 4 * dp);
+        });
+        const [sx, sy] = cfg.route[0]; g.fillStyle = 'rgba(127,211,255,0.85)'; g.fillText('INSERT', sx * W - 18 * dp, sy * H + 22 * dp);
+      }
     }
     g.fillStyle = 'rgba(160,180,170,0.5)'; g.fillText(`GRID ${m.id.toUpperCase()}-${m.num}  ·  SCALE 1:25000  ·  CLASSIFIED`, 20 * dp, H - 20 * dp);
   }
@@ -263,6 +312,7 @@ export class UI {
           seg('그래픽 프리셋', 'graphics.preset', Object.keys(QUALITY_PRESETS).map((k) => [k, k.toUpperCase()])),
           slider('해상도 (렌더 스케일)', 'graphics.renderScale', 0.5, 1.5, 0.05, (v) => `${Math.round(v * 100)}%`, `내부 렌더 해상도: ${Math.round(innerWidth * Math.min(1.5, devicePixelRatio) * S.graphics.renderScale)}×${Math.round(innerHeight * Math.min(1.5, devicePixelRatio) * S.graphics.renderScale)} (브라우저에서는 디스플레이 해상도 대신 렌더 스케일로 제어)`),
           seg('동적 해상도', 'graphics.dynamicRes', [[true, 'ON'], [false, 'OFF']], '프레임이 떨어지면 렌더 해상도를 자동으로 낮춰 60fps를 유지하고, 여유가 생기면 되돌립니다'),
+          seg('성능 표시', 'graphics.showPerf', [[true, 'ON'], [false, 'OFF']], '화면 오른쪽 아래에 FPS · 드로우콜 표시'),
           seg('전체 화면', 'graphics.fullscreen', [[true, 'ON'], [false, 'OFF']]),
           seg('텍스처 품질', 'graphics.textures', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], '다음 레벨 로드 시 적용 (절차적 텍스처 재생성)'),
           seg('그림자 품질', 'graphics.shadows', [['off', 'OFF'], ['medium', 'MEDIUM'], ['high', 'HIGH'], ['ultra', 'ULTRA']]),
@@ -423,7 +473,7 @@ export class UI {
     const el = h(`<div class="hidden">
       <div class="vignette-low"></div>
       <div class="markers"></div>
-      <div class="compass"><div class="strip"></div><div class="mid"></div></div>
+      <div class="compass"><div class="strip"></div><div class="mid"></div></div><div class="bearing">000</div>
       <div class="radio hidden"><span class="wave"><i></i><i style="animation-delay:.1s"></i><i style="animation-delay:.2s"></i><i style="animation-delay:.05s"></i></span><span class="who"></span></div>
       <div class="obj"><div class="h">OBJECTIVES</div><div class="list"></div></div>
       <div class="toast">▣ CHECKPOINT SAVED · 체크포인트 저장</div>
@@ -515,12 +565,13 @@ export class UI {
     xh.style.opacity = this.mountedActive ? (this.mountedAds ? 0 : 1) : (ads > 0.6 || p.sprinting || !d || (p.seat && !p.seat.armed) || w.reloading || w.hidden) ? 0 : 1;
     const [t, b, l, r] = xh.querySelectorAll('i'); t.style.top = `${-px - 9}px`; b.style.top = `${px}px`; l.style.left = `${-px - 9}px`; r.style.left = `${px}px`;
     // health
-    const hp = Math.max(0, Math.round(p.health)); $('.health .hp', this.hud).textContent = hp; const bar = $('.health .bar', this.hud); $('i', bar).style.width = `${hp}%`; bar.classList.toggle('low', hp < 35);
+    const hp = Math.max(0, Math.round(p.health)); $('.health .hp', this.hud).textContent = hp; const bar = $('.health .bar', this.hud); $('i', bar).style.width = `${hp}%`; bar.classList.toggle('low', hp < 35); $('.health', this.hud).classList.toggle('low', hp < 35);
     $('.vignette-low', this.hud).style.opacity = hp < 50 ? (1 - hp / 50) * 0.9 : 0;
     g.renderer.fx.damage = hp < 60 ? (1 - hp / 60) * 0.8 : 0;
     // compass
     const yawDeg = ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360; // 0 = north (-Z)
     this.compassStrip.style.left = `${230 - (360 + yawDeg) * 3}px`;
+    { const b = String(Math.round(yawDeg) % 360).padStart(3, '0'); if (this._brg !== b) { this._brg = b; $('.bearing', this.hud).textContent = b; } }
     // objective markers & compass pins
     const mk = $('.markers', this.hud); const comp = $('.compass', this.hud);
     comp.querySelectorAll('.pin').forEach((e) => e.remove());
@@ -559,7 +610,7 @@ export class UI {
     this._sqT = (this._sqT || 0) - dt;
     if (this._sqT <= 0) {
       this._sqT = 0.5;
-      $('.squad', this.hud).innerHTML = (g.squadList || []).map((s) => `<div><span class="s ${s.status}"></span><span class="rk">${esc(s.rank)}</span>${esc(s.name)}</div>`).join('');
+      $('.squad', this.hud).innerHTML = (g.squadList || []).map((s) => `<div><span class="s ${s.status}"></span>${s.rank ? `<span class="rk">${esc(s.rank)}</span>` : ''}<span class="nm">${esc(s.name)}</span></div>`).join('');
     }
   }
 }

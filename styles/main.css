@@ -86,7 +86,7 @@ button { font-family: inherit; }
 .act h3 { font-size: 12px; font-family: var(--mono); letter-spacing: 0.18em; color: var(--accent); margin: 0 0 8px; font-weight: 600; }
 .mcard { position: relative; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); background: rgba(255,255,255,0.02); cursor: pointer; transition: border-color .15s, background .15s; }
 .mcard:hover, .mcard.sel { border-color: var(--accent); background: var(--accent-dim); }
-.mcard .n { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.mcard .n { font-family: var(--mono); font-size: 11px; color: var(--muted); padding-right: 92px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcard .t { font-size: 14px; font-weight: 700; letter-spacing: 0.08em; margin: 2px 0; }
 .mcard .k { font-size: 12px; color: var(--muted); }
 .mcard .st { position: absolute; right: 10px; top: 10px; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.12em; padding: 2px 5px; border: 1px solid; }
@@ -168,15 +168,25 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 18px; background: var
 #hud .ammo .pips { display: flex; gap: 2px; justify-content: flex-end; margin: 6px 0 4px; }
 #hud .ammo .pips i { width: 3px; height: 9px; background: #e4ebe6; opacity: .9; } #hud .ammo .pips i.e { opacity: .15; }
 #hud .ammo .gren { font-family: var(--mono); font-size: 12px; color: #c9d1cc; }
-#hud .health { position: absolute; left: 34px; bottom: 34px; width: 260px; }
-#hud .health .lbl { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.2em; color: var(--muted); display: flex; justify-content: space-between; }
-#hud .health .bar { height: 4px; background: rgba(255,255,255,0.12); margin-top: 6px; }
+/* corner backings: keep the HUD readable over bright scenes without boxes */
+#hud::before, #hud::after { content: ''; position: absolute; bottom: 0; width: 520px; height: 220px; pointer-events: none; }
+#hud::before { left: 0; background: radial-gradient(ellipse at 0% 100%, rgba(0,0,0,.42), rgba(0,0,0,0) 70%); }
+#hud::after { right: 0; background: radial-gradient(ellipse at 100% 100%, rgba(0,0,0,.42), rgba(0,0,0,0) 70%); }
+#hud .health { position: absolute; left: 34px; bottom: 34px; width: 250px; text-shadow: 0 1px 3px #000; }
+#hud .health .lbl { font-family: var(--mono); font-size: 11px; letter-spacing: 0.22em; color: #b9c4bd; display: flex; justify-content: space-between; align-items: baseline; }
+#hud .health .lbl .hp { font-size: 20px; font-weight: 700; letter-spacing: 0.02em; color: #eef3ef; }
+#hud .health .bar { height: 5px; margin-top: 6px; background: rgba(255,255,255,0.14); box-shadow: 0 0 0 1px rgba(0,0,0,.35);
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 23px, transparent 23px 25px); mask-image: repeating-linear-gradient(90deg, #000 0 23px, transparent 23px 25px); }
 #hud .health .bar i { display: block; height: 100%; background: #e7efe9; transition: width .2s; }
 #hud .health .bar.low i { background: var(--danger); }
+#hud .health.low .lbl .hp { color: var(--danger); animation: hpPulse 1s ease-in-out infinite; }
+@keyframes hpPulse { 50% { opacity: .45; } }
+#hud .bearing { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; letter-spacing: .12em; color: #dfe6e1; text-shadow: 0 1px 2px #000; }
 #hud .squad { margin-top: 14px; font-size: 12.5px; line-height: 1.8; text-shadow: 0 1px 2px #000; }
 #hud .squad div { display: flex; align-items: center; gap: 8px; } #hud .squad .s { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #hud .squad .s.wounded { background: var(--warn); } #hud .squad .s.down { background: var(--danger); }
-#hud .squad .rk { font-family: var(--mono); color: var(--muted); font-size: 10.5px; width: 34px; }
+#hud .squad .rk { font-family: var(--mono); color: var(--muted); font-size: 10.5px; min-width: 30px; }
+#hud .squad .nm { color: #d5ddd8; }
 #hud .interact { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: rgba(5,8,8,0.6); border: 1px solid var(--line); font-size: 14px; }
 #hud .interact .key { font-family: var(--mono); border: 1px solid var(--text); padding: 2px 8px; font-size: 12px; position: relative; }
 #hud .interact svg { position: absolute; left: -8px; top: -8px; }
@@ -184,7 +194,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 18px; background: var
 #hud .subs.sz-small { font-size: 15px; } #hud .subs.sz-large { font-size: 24px; }
 #hud .subs b { margin-right: 10px; }
 #hud .subs .rad { font-family: var(--mono); font-size: 11px; border: 1px solid; padding: 1px 5px; margin-right: 8px; vertical-align: 2px; }
-#hud .radio { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; letter-spacing: 0.18em; color: var(--radio); display: flex; gap: 8px; align-items: center; text-shadow: 0 1px 2px #000; }
+#hud .radio { position: absolute; top: 68px; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; letter-spacing: 0.18em; color: var(--radio); display: flex; gap: 8px; align-items: center; text-shadow: 0 1px 2px #000; }
 #hud .radio .wave { display: flex; gap: 2px; align-items: center; height: 12px; } #hud .radio .wave i { width: 2px; background: var(--radio); animation: wv .5s infinite alternate; }
 @keyframes wv { from { height: 2px; } to { height: 12px; } }
 #hud .dmg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
@@ -262,7 +272,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 18px; background: var
 #perf { position: fixed; right: 8px; bottom: 6px; font-family: var(--mono); font-size: 10px; color: #5b665f; pointer-events: none; }
 
 /* hide gameplay HUD during letterboxed cinematics (subtitles stay) */
-#cine.lb ~ #hud .ammo, #cine.lb ~ #hud .health, #cine.lb ~ #hud .obj, #cine.lb ~ #hud .compass, #cine.lb ~ #hud .xhair, #cine.lb ~ #hud .markers { opacity: 0; transition: opacity .6s; }
+#cine.lb ~ #hud .ammo, #cine.lb ~ #hud .health, #cine.lb ~ #hud .obj, #cine.lb ~ #hud .compass, #cine.lb ~ #hud .bearing, #cine.lb ~ #hud .xhair, #cine.lb ~ #hud .markers { opacity: 0; transition: opacity .6s; }
 
 /* mounted weapon heat + binoculars overlay */
 #hud .mounted { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); width: 240px; text-align: center; font-family: var(--mono); font-size: 11px; letter-spacing: 0.18em; color: #d8e0da; text-shadow: 0 1px 2px #000; }
