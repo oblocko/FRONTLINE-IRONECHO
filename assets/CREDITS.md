@@ -40,6 +40,10 @@ Characters use Quaternius packs, CC0 1.0 public domain (attribution not required
 | model | `characters/body_m.glb`, `body_f.glb`, `hair_*.glb`, `eyebrows_*.glb` | Universal Base Characters (Standard) | Quaternius | CC0 1.0 | https://quaternius.com/packs/universalbasecharacters.html |
 | animation | `characters/anims.glb` (22 clips) | Universal Animation Library 1 & 2 (Standard) | Quaternius | CC0 1.0 | https://quaternius.com/packs/universalanimationlibrary.html |
 
+## First-person arms (OpenGameArt, CC0 1.0)
+
+- **fps arms (rigged only)** by para — CC0 1.0 — https://opengameart.org/content/fps-arms-rigged-only → `assets/gear/fparms.glb` (1인칭 팔·손 메시와 손가락 리그. MakeHuman 기반 메시. FBX를 GLB로 변환했고, 장갑·소매는 게임 안에서 메시를 부풀려 만듦)
+
 ## Weapons & armour — Sketchfab (CC BY 4.0 / CC Attribution)
 Downloaded with `tools/sketchfab_get.py`, converted by `tools/prepare_gear.py` (textures resized/re-encoded, meshes merged/simplified; the AK-74M's loose cartridge props removed; the K2C1 viewmodel drops the fixed rear sight and splits the magazine for the reload animation).
 

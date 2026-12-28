@@ -3,15 +3,15 @@
 //    extrusions (receiver, magwell, grip, curved magazine, stock), octagonal
 //    handguard with slot pattern, picatinny rail, holographic sight, light,
 //    flash hider. Units: metres. Model space: muzzle toward -Z, stock toward +Z.
-//  - buildGloveHand(): articulated gloved hand (palm, 4 three-segment fingers,
-//    thumb) posed per weapon.
+//  - hands: FPHands.js skinned gloves, placed per grip and closed onto the weapon by the contact solver (fitHands).
 //  - buildPistolFromGLTF(): wraps the CC0 Poly Haven "service_pistol" scan.
 // Each model exposes userData { mag, slide, muzzle, sightY, sightZ, leftHand, rightHand }
 // consumed by WeaponSystem's animation layer.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pbr } from '../render/TextureFactory.js';
-import { cloneGun, cloneRaw } from '../gear/GearLib.js';
+import { cloneGun, cloneRaw, rawScene } from '../gear/GearLib.js';
+import { ArmsRig, aimIndex, placeHand, seatPalm, solveGrip, setHandPose, handCapsules, ContactField, POSES, clonePose, setGloveColors } from './FPHands.js';
 
 // ---------- materials ----------
 let M = null;
@@ -36,16 +36,23 @@ function mats() {
     sleeve: pbr('camoROK', { repeat: [1.5, 1.5] }),
     cuff: new THREE.MeshStandardMaterial({ color: 0x2f3426, roughness: 0.95 }),
   };
+  // sleeve on the arm mesh: its UV islands are large, so the camo repeats more there
+  M.sleeveArm = M.sleeve.clone(); syncArmSleeve();
   return M;
 }
 
+function syncArmSleeve() {
+  const m = M; const a = m.sleeveArm; a.color.copy(m.sleeve.color);
+  const rep = (t) => { if (!t) return null; if (!t.userData.arm) { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(4.5, 4.5); c.needsUpdate = true; t.userData.arm = c; } return t.userData.arm; };
+  a.map = rep(m.sleeve.map); a.normalMap = rep(m.sleeve.normalMap); a.needsUpdate = true;
+}
 // first-person sleeve look per player character: 'rok' (granite camo) or 'jacket' (dark softshell, Voss)
 export function setSleeveLook(kind = 'rok') {
   const m = mats();
   if (!m._rokSleeve) m._rokSleeve = { map: m.sleeve.map, normalMap: m.sleeve.normalMap, color: m.sleeve.color.clone() };
-  if (kind === 'jacket') { m.sleeve.map = null; m.sleeve.color.set(0x23262a); m.cuff.color.set(0x15171a); m.glove.color.set(0x1d1d1d); m.gloveKnuckle.color.set(0x141414); }
-  else { m.sleeve.map = m._rokSleeve.map; m.sleeve.color.copy(m._rokSleeve.color); m.cuff.color.set(0x2f3426); m.glove.color.set(0x2a2a24); m.gloveKnuckle.color.set(0x1c1c18); }
-  m.sleeve.needsUpdate = true;
+  if (kind === 'jacket') { m.sleeve.map = null; m.sleeve.color.set(0x23262a); m.cuff.color.set(0x15171a); setGloveColors(0x232323, 0x2c2b29, 0x141414); }
+  else { m.sleeve.map = m._rokSleeve.map; m.sleeve.color.copy(m._rokSleeve.color); m.cuff.color.set(0x2f3426); setGloveColors(0x2e2d26, 0x3a3833, 0x1c1c18); }
+  m.sleeve.needsUpdate = true; syncArmSleeve();
 }
 
 // ---------- geometry helpers ----------
@@ -178,24 +185,15 @@ export function buildRifle(gun = 'k2c1') {
   mesh(box(0.032, 0.01, 0.082, 0, -0.258, -0.172), m.rubber, magG);                            // floor plate
   magG.position.set(0, 0, 0);
 
-  // --- hands ---
-  const right = buildGloveHand('right'); right.rotation.order = 'ZXY'; right.position.set(0.03, -0.092, 0.088); right.rotation.set(0.38, 0, -Math.PI / 2); g.add(right);
-  poseHand(right, { fingers: [1.25, 1.4, 1.45, 1.45], thumb: [1.0, 0.6], index: 0.55 });
-  const left = buildGloveHand('left'); left.rotation.order = 'ZXY'; left.position.set(-0.028, -0.055, -0.428); left.rotation.set(0.05, 0, Math.PI / 2); g.add(left);
-  poseHand(left, { fingers: [1.35, 1.45, 1.5, 1.5], thumb: [1.0, 0.6] });
-  // forearms (sleeves) trail back toward the camera
-  const rArm = buildForearm(); const lArm = buildForearm();
-  // forearms are parented to the weapon (not the rolled hands) and run back/down toward the camera
-  g.add(rArm); rArm.position.set(0.045, -0.105, 0.115); rArm.rotation.set(0.55, 0.42, 0);
-  g.add(lArm); lArm.position.set(-0.035, -0.07, -0.385); lArm.rotation.set(0.62, -0.62, 0);
-
   let muzzle = new THREE.Vector3(0, 0.026, -0.78), sightDrop = 0;
   const real = realK2C1(gun);
   if (real) {
     // swap the procedural body for the real K2C1 model; keep the holo sight, hands, sleeves
-    const keep = new Set([sight, magG, right, left, rArm, lArm]);
+    const keep = new Set([sight, magG]);
     for (const c of [...g.children]) if (!keep.has(c)) g.remove(c);
     magG.clear(); magG.add(real.mag); g.add(real.body);
+    // the K2C1 model has an empty trigger guard: add the trigger blade (curved, hanging from the receiver)
+    if (gun === 'k2c1') mesh(profile([[-0.0165, -0.054], [-0.0075, -0.054], [-0.0085, -0.061], [-0.0115, -0.068], [-0.0155, -0.0745], [-0.0205, -0.0755], [-0.0195, -0.0705], [-0.0170, -0.0625]], 0.0062, { bevel: 0.0008 }), m.anod, g);
     sightDrop = real.railTop - SY; sight.position.y = sightDrop;
     // the M4A1 model carries its own EOTech: aim through that one (window centre measured from a rear
     // render of the model: x +1.4 mm, y 0.0622, front glass z −0.062); the K2C1 gets the separate EXPS3
@@ -206,11 +204,10 @@ export function buildRifle(gun = 'k2c1') {
       dot.position.set(0, 0.0622, -0.063); ring.position.set(0, 0.0622, -0.0631); sightDrop = 0.0622 - dotY;
     } else if (eo) { for (const c of [...sight.children]) if (c !== dot && c !== ring) sight.remove(c); sight.add(eo.group); sight.position.y = 0; dot.position.set(0, eo.cy, eo.cz); ring.position.set(0, eo.cy, eo.cz - 0.0001); sightDrop = eo.cy - dotY; eo.dotZ = eo.cz; }
     muzzle = real.muzzle;
-    left.position.set(-0.03, -0.05, -0.34); lArm.position.z += 0.09; lArm.position.y += 0.006;
-    right.position.add(new THREE.Vector3(0, -0.016, -0.05)); rArm.position.add(new THREE.Vector3(0, -0.016, -0.05));
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
-  g.userData = { mag: magG, magBaseY: 0, muzzle, sightY: dotY + sightDrop, sightZ: dot.position.z, dot, ring, leftHand: left, leftHandBase: left.position.clone(), rightHand: right, leftArm: lArm, leftArmBase: lArm.position.clone() };
+  g.userData = { mag: magG, magBaseY: 0, muzzle, sightY: dotY + sightDrop, sightZ: dot.position.z, dot, ring };
+  fitHands(g, real ? gun : 'proc_rifle', [dot, ring]);
   return g;
 }
 
@@ -270,42 +267,88 @@ function realK2C1(name = 'k2c1') {
 }
 
 // ======================================================================
-// Gloved hand. Origin at palm centre; fingers extend toward -Z when flat.
-export function buildGloveHand(side = 'right') {
-  const m = mats(); const s = side === 'right' ? 1 : -1;
-  const h = new THREE.Group(); h.name = side + 'Hand';
-  const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.03, 4, 10), m.glove); palm.rotation.x = Math.PI / 2; palm.scale.set(1.15, 1, 0.62); h.add(palm);
-  const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.02), m.gloveKnuckle); knuckle.position.set(0, 0.012, -0.022); h.add(knuckle);
-  h.userData.fingers = [];
-  const lens = [[0.024, 0.016, 0.013], [0.027, 0.018, 0.014], [0.025, 0.017, 0.013], [0.02, 0.014, 0.011]];
-  for (let i = 0; i < 4; i++) {
-    const base = new THREE.Group(); base.position.set(s * (-0.017 + i * 0.0115), 0.0, -0.03); h.add(base);
-    const segs = []; let parent = base;
-    lens[i].forEach((L, k) => {
-      const j = new THREE.Group(); if (k > 0) j.position.z = -lens[i][k - 1]; parent.add(j);
-      const seg = new THREE.Mesh(new THREE.CapsuleGeometry(0.0072 - k * 0.0008, L - 0.008, 3, 8), m.glove); seg.rotation.x = Math.PI / 2; seg.position.z = -L / 2; j.add(seg);
-      segs.push(j); parent = j;
-    });
-    h.userData.fingers.push(segs);
+// Hands on the weapon. Each grip is written down the way it is taught (references below), placed by its middle-finger
+// knuckle, then the palm is slid onto the surface and every finger is closed until it touches (FPHands.solveGrip).
+//  - rifle firing hand: web of the hand high in the grip's tang, palm on the right side, middle/ring/little wrapped
+//    around the front strap, thumb over the top on the left side, index pad on the trigger face
+//  - rifle support hand: modern extended grip — palm under the left side of the handguard, fingers wrapped up the
+//    right side, thumb along the left side pointing at the target, the wrist slightly behind the hand
+//  - pistol: thumbs-forward two-hand grip — firing hand high on the backstrap, support palm filling the left grip
+//    panel, support fingers over the firing-hand fingers under the trigger guard, both thumbs forward on the left
+//  - magazine change: full grip on the magazine, palm on its left face, fingers round the front, thumb behind
+//  - charging handle / slide: fingers hooked over the top from the left (palm down)
+const DEG = Math.PI / 180;
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+export const GRIPS = {
+  k2c1: { right: { knuckle: V3(0.022, -0.095, 0.038), rake: 0, roll: 10, pitch: 0, trigger: V3(0, -0.067, -0.026) }, left: { knuckle: V3(0.031, -0.03, -0.27), fingers: V3(0.9, 0.1, -0.3), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.17, -0.27, 0.36), elbowL: V3(-0.21, -0.25, 0.0), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
+  m4a1: { right: { knuckle: V3(0.022, -0.105, 0.032), rake: 10, roll: 10, pitch: 0, trigger: V3(0, -0.066, -0.033) }, left: { knuckle: V3(0.035, -0.03, -0.335), fingers: V3(0.9, 0.1, -0.3), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.17, -0.29, 0.37), elbowL: V3(-0.21, -0.25, 0.0), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
+  proc_rifle: { right: { knuckle: V3(0.024, -0.075, 0.02), rake: 20, roll: 0 }, left: { knuckle: V3(0.036, -0.02, -0.36), fingers: V3(0.85, 0.3, -0.3), back: V3(0.3, -0.95, 0) }, mag: { h: 0.5 }, elbowR: V3(0.17, -0.27, 0.36), elbowL: V3(-0.21, -0.25, -0.05), shoulderR: V3(0.22, -0.2, 0.7), shoulderL: V3(-0.3, -0.25, 0.4) },
+  g17: { right: { knuckle: V3(0.024, -0.030, -0.008), rake: 0, roll: 10, pitch: 0, trigger: V3(0, -0.010, -0.064) }, left: { knuckle: V3(-0.026, -0.045, -0.052), fingers: V3(0.15, -0.5, -0.85), back: V3(-1, 0, 0) }, mag: { h: 0.1 }, elbowR: V3(0.13, -0.24, 0.34), elbowL: V3(-0.13, -0.25, 0.3), shoulderR: V3(0.2, -0.25, 0.65), shoulderL: V3(-0.2, -0.25, 0.65) },
+  proc_pistol: { right: { knuckle: V3(0.024, -0.03, -0.022), rake: 20, roll: 0 }, left: { knuckle: V3(-0.026, -0.05, -0.045), fingers: V3(0.15, -0.5, -0.85), back: V3(-1, 0, 0) }, mag: { h: 0.1 }, elbowR: V3(0.13, -0.24, 0.34), elbowL: V3(-0.13, -0.25, 0.3), shoulderR: V3(0.2, -0.25, 0.65), shoulderL: V3(-0.2, -0.25, 0.65) },
+};
+const START_R = { f: [[0, 5 * DEG, 3 * DEG, -16 * DEG], [12 * DEG, 18 * DEG, 8 * DEG, -1 * DEG], [12 * DEG, 18 * DEG, 8 * DEG, 3 * DEG], [12 * DEG, 18 * DEG, 8 * DEG, 7 * DEG]], t: [-20 * DEG, -10 * DEG, 0, -5 * DEG, 0] };
+const START_L = { f: [[0, 8 * DEG, 4 * DEG, -3 * DEG], [0, 8 * DEG, 4 * DEG, 0], [0, 8 * DEG, 4 * DEG, 3 * DEG], [0, 8 * DEG, 4 * DEG, 6 * DEG]], t: [-20 * DEG, -20 * DEG, 0, -5 * DEG, 0] };
+const FIST = { f: [[85 * DEG, 100 * DEG, 70 * DEG, 0], [88 * DEG, 100 * DEG, 70 * DEG, 0], [88 * DEG, 100 * DEG, 70 * DEG, 0], [88 * DEG, 100 * DEG, 70 * DEG, 0]], t: [40 * DEG, 0, 0, 50 * DEG, 60 * DEG] };
+function knuckleOffset(hand) { return hand.userData.knuckle.clone().applyQuaternion(hand.quaternion); }
+function putHand(hand, knuckle, fingers, back) { placeHand(hand, V3(0, 0, 0), fingers, back); hand.position.copy(knuckle).sub(knuckleOffset(hand)); hand.updateMatrixWorld(true); }
+function backOff(hand, d) { hand.position.addScaledVector(V3(0, 1, 0).applyQuaternion(hand.quaternion), d); hand.updateMatrixWorld(true); }
+function fieldOf(root, skip, space = root) {
+  const f = new ContactField(0.006); const ex = new Set(); for (const o of skip) o?.traverse((c) => ex.add(c));
+  space.updateMatrixWorld(true); const inv = space.matrixWorld.clone().invert();
+  root.traverse((o) => { if (!o.isMesh || ex.has(o) || o.isSkinnedMesh || o.isSprite) return; for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return; f.addMesh(o, inv); });
+  return f;
+}
+function fitHands(g, key, exclude = []) {
+  const spec = GRIPS[key] || GRIPS.proc_rifle; const u = g.userData; const m = mats();
+  g.updateMatrixWorld(true);
+  const field = fieldOf(g, exclude);
+  // firing hand on the pistol grip
+  const rig = new ArmsRig(rawScene('fparms'), m.sleeveArm); if (!rig.ok) return;
+  g.add(rig.root); const right = rig.hands.right, left = rig.hands.left; g.add(right, left);
+  { const r = spec.right.rake * DEG, up = V3(0, Math.cos(r), -Math.sin(r)), fwd = V3(0, -Math.sin(r), -Math.cos(r)), side = V3(1, 0, 0);
+    const q = new THREE.Quaternion().setFromAxisAngle(up, (spec.right.roll || 0) * DEG).multiply(new THREE.Quaternion().setFromAxisAngle(side, (spec.right.pitch ?? 15) * DEG));
+    putHand(right, spec.right.knuckle, fwd.applyQuaternion(q), side.clone().applyQuaternion(q)); }
+  // seat the palm on the grip (the thumb's metacarpal counts as part of the palm block)
+  right.userData.pose = clonePose(spec.right.start || START_R); right.userData.pose.t = [40 * DEG, 30 * DEG, 0, 10 * DEG, 9 * DEG];
+  backOff(right, 0.03); const rs = seatPalm(right, field, { maxTravel: 0.07, thumbBase: true });
+  const report = {};
+  const rPose = solveGrip(right, field, { start: spec.right.start || START_R, limit: FIST, thumbNear: spec.right.thumbNear || [40 * DEG, 30 * DEG, 10 * DEG] });
+  // trigger discipline pose (finger straight along the frame) = the solved index; firing pose = pad on the trigger face
+  const rIdxOff = rPose.f[0].slice(); if (spec.right.trigger) aimIndex(right, field, spec.right.trigger, rPose);
+  report.trigger = { index: rPose.f[0].map((v) => Math.round(v / DEG)), off: rIdxOff.map((v) => Math.round(v / DEG)) };
+  // support hand
+  putHand(left, spec.left.knuckle, spec.left.fingers.clone(), spec.left.back.clone()); backOff(left, 0.03);
+  if (key === 'g17' || key === 'proc_pistol') for (const c of handCapsules(right)) field.addCapsule(...c);
+  const ls = seatPalm(left, field, { maxTravel: 0.06 });
+  const lPose = solveGrip(left, field, { start: spec.left.start || START_L, limit: FIST });
+  Object.assign(report, { right: { seat: rs, digits: right.userData.report }, left: { seat: ls, digits: left.userData.report } });
+  const gripPos = left.position.clone(), gripQuat = left.quaternion.clone();
+  // magazine change grasp (solved on the magazine alone)
+  let magHand = null;
+  if (u.mag) {
+    const mf = fieldOf(u.mag, [], g); const mb = new THREE.Box3().setFromObject(u.mag);
+    if (!mb.isEmpty()) {
+      const inv = g.matrixWorld.clone().invert(); mb.applyMatrix4(inv);
+      const k = V3(mb.min.x - 0.009, THREE.MathUtils.lerp(mb.min.y, mb.max.y, spec.mag.h), mb.min.z - 0.003);
+      putHand(left, k, V3(0.12, -0.28, -0.95), V3(-1, 0, 0)); backOff(left, 0.03);
+      const fld = mf;
+      const ms = seatPalm(left, fld, { maxTravel: 0.06 });
+      const mp = solveGrip(left, fld, { start: START_L, limit: FIST });
+      magHand = { pos: left.position.clone(), quat: left.quaternion.clone(), pose: mp };
+      report.mag = { seat: ms, digits: left.userData.report };
+    }
   }
-  const tb = new THREE.Group(); tb.position.set(-s * 0.024, -0.004, -0.004); tb.rotation.set(0, -s * 0.7, s * 0.5); h.add(tb);
-  const t1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0085, 0.022, 3, 8), m.glove); t1.rotation.x = Math.PI / 2; t1.position.z = -0.015; tb.add(t1);
-  const tj = new THREE.Group(); tj.position.z = -0.03; tb.add(tj);
-  const t2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0075, 0.016, 3, 8), m.glove); t2.rotation.x = Math.PI / 2; t2.position.z = -0.011; tj.add(t2);
-  h.userData.thumb = [tb, tj];
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.03, 12), m.glove); wrist.rotation.x = Math.PI / 2; wrist.position.z = 0.035; wrist.scale.set(1.15, 0.75, 1); h.add(wrist);
-  return h;
-}
-// curl: radians per joint for each finger (index..pinky); thumb [base, tip]
-export function poseHand(h, { fingers = [0.8, 0.8, 0.8, 0.8], thumb = [0.4, 0.3], index = null } = {}) {
-  h.userData.fingers.forEach((segs, i) => { const c = i === 0 && index !== null ? index : fingers[i]; segs.forEach((j, k) => { j.rotation.x = -c * (k === 0 ? 0.8 : 0.7); }); });
-  h.userData.thumb[0].rotation.x = -thumb[0] * 0.6; h.userData.thumb[1].rotation.x = -thumb[1];
-}
-function buildForearm() {
-  const m = mats(); const a = new THREE.Group();
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.3, 14), m.sleeve); sleeve.rotation.x = Math.PI / 2; sleeve.position.z = 0.17; a.add(sleeve);
-  const fold = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 16), m.sleeve); fold.position.z = 0.03; a.add(fold);
-  return a;
+  // hooking the charging handle / racking the slide: palm down over the top, fingers to the right
+  const hookQuat = (() => { const t = new THREE.Object3D(); placeHand(t, V3(0, 0, 0), V3(1, 0, 0.25), V3(0, 1, 0)); return t.quaternion.clone(); })();
+  // the wrist from the middle phalanx of the middle finger (the part that hooks) in that orientation
+  const hookKnuckle = left.userData.knuckle.clone(); hookKnuckle.z -= 0.03; hookKnuckle.y -= 0.022; hookKnuckle.applyQuaternion(hookQuat);
+  left.position.copy(gripPos); left.quaternion.copy(gripQuat); setHandPose(left, lPose); left.updateMatrixWorld(true);
+  setHandPose(right, rPose);
+  const elbows = { right: spec.elbowR.clone(), left: spec.elbowL.clone(), rightShoulder: spec.shoulderR.clone(), leftShoulder: spec.shoulderL.clone() };
+  rig.update(g, elbows);
+  Object.assign(u, { rightHand: right, leftHand: left, leftHandBase: gripPos.clone(), leftHandQuat: gripQuat.clone(), leftGripPose: clonePose(lPose), rightGripPose: clonePose(rPose), rightIndexOff: rIdxOff,
+    leftMag: magHand, leftHook: { quat: hookQuat, wristFromHook: hookKnuckle.negate(), pose: clonePose(key.includes('pistol') || key === 'g17' ? POSES.rack : POSES.hook) },
+    armsRig: rig, elbows, handReport: report });
 }
 
 // ======================================================================
@@ -337,23 +380,14 @@ export function buildPistol() {
   mesh(box(0.004, 0.008, 0.008, 0, 0.058, -0.155), m.anodDark, slide);                         // front post
   const tri = new THREE.MeshBasicMaterial({ color: 0x8dff6a, toneMapped: false });            // tritium dots
   for (const [x, z] of [[-0.007, 0.0158], [0.007, 0.0158], [0, -0.1592]]) mesh(new THREE.CircleGeometry(0.0013, 8).translate(x, z === 0.0158 ? 0.0585 : 0.06, z), tri, slide);
-  // hands: same grip-wrap rig as the rifle
-  const right = buildGloveHand('right'); right.rotation.order = 'ZXY'; right.position.set(0.024, -0.05, 0.02); right.rotation.set(0.3, 0, -Math.PI / 2); g.add(right);
-  poseHand(right, { fingers: [1.2, 1.4, 1.45, 1.45], thumb: [0.7, 0.4], index: 0.55 });
-  const left = buildGloveHand('left'); left.rotation.order = 'ZXY'; left.position.set(-0.026, -0.058, 0.018); left.rotation.set(0.3, 0, Math.PI / 2); g.add(left);
-  poseHand(left, { fingers: [1.25, 1.35, 1.4, 1.4], thumb: [0.9, 0.5] });
-  const rArm = buildForearm(); g.add(rArm); rArm.position.set(0.035, -0.08, 0.06); rArm.rotation.set(0.85, 0.3, 0);
-  const lArm = buildForearm(); g.add(lArm); lArm.position.set(-0.035, -0.085, 0.06); lArm.rotation.set(0.85, -0.3, 0);
   let muzzleP = new THREE.Vector3(0, 0.039, -0.19), sightY = 0.062, sightZ = 0.02;
   const real = realG17();
   if (real) {
     // swap the procedural pistol for the Glock 17 model (user-chosen, Sketchfab); keep the hands/sleeves
-    const keep = new Set([right, left, rArm, lArm]);
+    const keep = new Set();
     for (const c of [...g.children]) if (!keep.has(c)) g.remove(c);
     slide.clear(); slide.add(real.slide); magG.clear(); magG.add(real.mag); g.add(real.frame, slide, magG);
     muzzleP = real.muzzle; sightY = real.sightY; sightZ = real.sightZ;
-    // the Glock's grip ends higher than the old pistol's: bring both hands (and sleeves) up onto it
-    for (const o of [right, left, rArm, lArm]) o.position.add(new THREE.Vector3(0, 0.034, 0.012));
   }
   // screw-on suppressor (hidden unless the mission issues one): thread collar + matte tube with end cap
   const sup = new THREE.Group(); sup.visible = false; g.add(sup);
@@ -363,8 +397,9 @@ export function buildPistol() {
   for (const dz of [0.004, supLen - 0.004]) mesh(cylZ(supR + 0.0012, 0.006, sz0 - 0.012 - dz, { y: muzzleP.y, seg: 24 }), m.anodDark, sup);
   mesh(cylZ(0.005, 0.002, sz0 - 0.013 - supLen, { y: muzzleP.y, seg: 12 }), m.slot, sup);
   g.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
-  g.userData = { mag: magG, magBaseY: 0, slide, slideAxis: 'z', slideBase: 0, muzzle: muzzleP, sightY, sightZ, leftHand: left, leftHandBase: left.position.clone(), rightHand: right, leftArm: lArm, leftArmBase: lArm.position.clone(),
+  g.userData = { mag: magG, magBaseY: 0, slide, slideAxis: 'z', slideBase: 0, muzzle: muzzleP, sightY, sightZ,
     suppressor: sup, suppressedMuzzle: new THREE.Vector3(muzzleP.x, muzzleP.y, sz0 - 0.014 - supLen) };
+  fitHands(g, real ? 'g17' : 'proc_pistol', [sup]);
   return g;
 }
 

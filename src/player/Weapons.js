@@ -7,6 +7,7 @@ import { events } from '../core/Events.js';
 import { pbr } from '../render/TextureFactory.js';
 import { softSprite } from '../render/TextureFactory.js';
 import { buildRifle, buildPistol } from './WeaponModels.js';
+import { setHandPose, lerpPose, clonePose } from './FPHands.js';
 
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -301,6 +302,7 @@ export class WeaponSystem {
     // under the well and pushes it home (the weapon jolts as it seats), then on an empty reload charges the
     // bolt (rifle) / thumbs the slide release (pistol) and returns to its grip
     const handOff = new THREE.Vector3(); const magOff = new THREE.Vector3(); let magRot = 0, magVis = true;
+    let magW = 0, hookW = 0;   // support-hand grasp blend: on the magazine / hooked on the charging handle or slide
     const isPistol = this.currentId === 'pistol';
     const P = this.reloading ? this.reloadPlan : null;
     if (P) {
@@ -320,10 +322,11 @@ export class WeaponSystem {
       // geometry: magazine axis (out of the well), grip point on the mag, the pouch on the belt
       const magOut = isPistol ? new THREE.Vector3(0, -1, 0.3).normalize() : new THREE.Vector3(0, -1, -0.28).normalize();
       const mc = u.magCenter || new THREE.Vector3(0, -0.15, -0.09);
-      const toMag = mc.clone().sub(u.leftHandBase).add(isPistol ? new THREE.Vector3(-0.025, -0.035, 0.02) : new THREE.Vector3(-0.035, -0.02, 0.01));
+      const toMag = u.leftMag ? u.leftMag.pos.clone().sub(u.leftHandBase) : mc.clone().sub(u.leftHandBase).add(isPistol ? new THREE.Vector3(-0.025, -0.035, 0.02) : new THREE.Vector3(-0.035, -0.02, 0.01));
+      const hookAt = (pt) => pt.clone().add(u.leftHook ? u.leftHook.wristFromHook : new THREE.Vector3()).sub(u.leftHandBase);
       const pouch = isPistol ? new THREE.Vector3(-0.1, -0.46, 0.06) : new THREE.Vector3(-0.08, -0.52, 0.12);   // down to the belt, out of view
       if (t < P.pouch) {
-        const toPouch = ss(P.out, P.pouch);
+        const toPouch = ss(P.out, P.pouch); magW = ss(0, P.release * 0.9);
         if (this.reloadEmpty) {
           // empty mag drops free (gravity, tumbling); the hand goes straight for the pouch
           const ft = Math.max(0, t - P.release) * this.reloadDur;
@@ -339,7 +342,7 @@ export class WeaponSystem {
         }
       } else if (t < P.seat) {
         // fresh magazine from the pouch to just under the well, then pushed in
-        const come = ss(P.pouch + 0.03, P.insert), push = ss(P.insert, P.seat);
+        const come = ss(P.pouch + 0.03, P.insert), push = ss(P.insert, P.seat); magW = 1;
         const below = toMag.clone().addScaledVector(magOut, 0.07);
         handOff.copy(pouch).lerp(below, come).lerp(toMag, push);
         magOff.copy(handOff).sub(toMag); magRot = (1 - come) * 0.7; magVis = come > 0.08;
@@ -347,12 +350,16 @@ export class WeaponSystem {
         // seated: the hand comes off the mag — via the charging handle (rifle, empty) or the slide release
         // (pistol, empty) — back to its grip
         let h = toMag.clone();
+        const off = 1 - ss(this.reloadEmpty ? P.chargeFwd : P.seat + 0.02, P.back);
+        magW = 1 - ss(P.seat + 0.005, this.reloadEmpty ? P.seat + 0.06 : P.back);
         if (this.reloadEmpty && !isPistol) {
-          const handle = (this.currentId === 'carbine' ? new THREE.Vector3(-0.01, 0.075, mc.z + 0.2) : new THREE.Vector3(0.075, 0.035, mc.z + 0.04)).sub(u.leftHandBase);   // AR: T-handle at the rear of the upper; K2: right side of the receiver
-          h.lerp(handle, ss(P.seat + 0.01, P.chargeBack - 0.03)); h.z += ss(P.chargeBack - 0.03, P.chargeBack) * (1 - ss(P.chargeBack, P.chargeFwd)) * 0.08;   // yank it back, let go
+          // AR: T-handle at the rear of the upper; K2: handle on the right side of the receiver
+          const handle = hookAt(this.currentId === 'carbine' ? new THREE.Vector3(0, 0.06, mc.z + 0.2) : new THREE.Vector3(0.04, 0.03, mc.z + 0.04));
+          const k = ss(P.seat + 0.01, P.chargeBack - 0.03); h.lerp(handle, k); hookW = k * off;
+          h.z += ss(P.chargeBack - 0.03, P.chargeBack) * (1 - ss(P.chargeBack, P.chargeFwd)) * 0.08;   // yank it back, let go
         }
-        if (this.reloadEmpty && isPistol) h.lerp(new THREE.Vector3(0.01, 0.06, 0.08).sub(u.leftHandBase).add(u.leftHandBase.clone().multiplyScalar(0)), ss(P.seat + 0.01, P.chargeFwd - 0.02) * 0.6);
-        handOff.copy(h).multiplyScalar(1 - ss(this.reloadEmpty ? P.chargeFwd : P.seat + 0.02, P.back));
+        if (this.reloadEmpty && isPistol) { const k = ss(P.seat + 0.01, P.chargeFwd - 0.02); h.lerp(hookAt(new THREE.Vector3(0.012, 0.05, 0.005)), k); hookW = k * off; }   // overhand on the slide
+        handOff.copy(h).multiplyScalar(off);
       }
     }
     if (u.mag) { u.mag.position.set(0, u.magBaseY ?? 0, 0).add(magOff); u.mag.rotation.set(-magRot, 0, magRot * 0.4); u.mag.visible = magVis; }
@@ -362,10 +369,25 @@ export class WeaponSystem {
       const locked = isPistol && st && ((st.mag === 0 && !this.reloadCommitted) || (P && this.reloadEmpty && this.reloadT / this.reloadDur < P.chargeFwd));
       u.slide.position.z = u.slideBase + Math.max(this.kick * 0.024, locked ? 0.026 : 0);
     }
-    if (u.leftHand && u.leftHandBase) u.leftHand.position.copy(u.leftHandBase).add(handOff);
-    if (u.leftArm && u.leftArmBase) u.leftArm.position.copy(u.leftArmBase).addScaledVector(handOff, 0.85).add(new THREE.Vector3(0, Math.min(0, handOff.y) * 0.3, 0));   // the forearm goes with the hand (and drops a bit more)
+    if (u.leftHand && u.leftHandBase) {
+      const L = u.leftHand; L.position.copy(u.leftHandBase).add(handOff);
+      // orientation and finger pose: grip → magazine grasp → hook, blended with the reload phase
+      L.quaternion.copy(u.leftHandQuat); if (u.leftMag && magW > 0) L.quaternion.slerp(u.leftMag.quat, magW); if (u.leftHook && hookW > 0) L.quaternion.slerp(u.leftHook.quat, hookW);
+      const pose = this._lpose || (this._lpose = clonePose(u.leftGripPose));
+      lerpPose(u.leftGripPose, u.leftMag ? u.leftMag.pose : u.leftGripPose, magW, pose); if (u.leftHook && hookW > 0) lerpPose(pose, u.leftHook.pose, hookW, pose);
+      setHandPose(L, pose);
+      if (u.elbows) { u.elbows._l = u.elbows._l || u.elbows.left.clone(); u.elbows.left.copy(u.elbows._l).addScaledVector(handOff, 0.6); }
+    }
+    if (u.rightHand && u.rightGripPose) {
+      // trigger finger: on the trigger when ready to fire, straight along the receiver while sprinting / reloading / lowered
+      const off = Math.max(sprint, this.lowerAmt, P ? 1 : 0); this._idx = damp(this._idx || 0, off, 10, dt);
+      const rp = this._rpose || (this._rpose = clonePose(u.rightGripPose)); lerpPose(u.rightGripPose, u.rightGripPose, 0, rp);
+      const k = this._idx, off2 = u.rightIndexOff || u.rightGripPose.f[0]; for (let j = 0; j < 4; j++) rp.f[0][j] = u.rightGripPose.f[0][j] * (1 - k) + off2[j] * k;
+      setHandPose(u.rightHand, rp);
+    }
     if (this.throwing > 0) { const t = 1 - this.throwing / 0.6; pos.y -= Math.sin(t * Math.PI) * 0.25; rot.x -= Math.sin(t * Math.PI) * 0.5; }
     this.holder.position.copy(pos); this.holder.rotation.copy(rot);
+    if (u.armsRig) { this.holder.updateMatrixWorld(true); u.armsRig.update(m, u.elbows); }
     m.position.set(0, 0, 0);
     // muzzle flash
     const sup = this.current?.suppressed && u.suppressor;
