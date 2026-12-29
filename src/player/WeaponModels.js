@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pbr } from '../render/TextureFactory.js';
 import { cloneGun, cloneRaw, rawScene, bakedHandFit } from '../gear/GearLib.js';
-import { ArmsRig, aimIndex, placeHand, seatPalm, solveGrip, setHandPose, handCapsules, ContactField, POSES, clonePose, setGloveColors } from './FPHands.js';
+import { ArmsRig, aimIndex, placeHand, seatPalm, solveGrip, setHandPose, handCapsules, ContactField, POSES, clonePose, setGloveColors, sleeveShader } from './FPHands.js';
 
 // ---------- materials ----------
 let M = null;
@@ -37,13 +37,13 @@ function mats() {
     cuff: new THREE.MeshStandardMaterial({ color: 0x2f3426, roughness: 0.95 }),
   };
   // sleeve on the arm mesh: its UV islands are large, so the camo repeats more there
-  M.sleeveArm = M.sleeve.clone(); syncArmSleeve();
+  M.sleeveArm = M.sleeve.clone(); M.sleeveArm.onBeforeCompile = sleeveShader; M.sleeveArm.customProgramCacheKey = () => 'cshirt1'; M.sleeveArm.side = THREE.DoubleSide; syncArmSleeve();
   return M;
 }
 
 function syncArmSleeve() {
   const m = M; const a = m.sleeveArm; a.color.copy(m.sleeve.color);
-  const rep = (t) => { if (!t) return null; if (!t.userData.arm) { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(4.5, 4.5); c.needsUpdate = true; t.userData.arm = c; } return t.userData.arm; };
+  const rep = (t) => { if (!t) return null; if (!t.userData.arm) { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(6, 6); c.needsUpdate = true; t.userData.arm = c; } return t.userData.arm; };
   a.map = rep(m.sleeve.map); a.normalMap = rep(m.sleeve.normalMap); a.needsUpdate = true;
 }
 // first-person sleeve look per player character: 'rok' (granite camo) or 'jacket' (dark softshell, Voss)
@@ -51,7 +51,7 @@ export function setSleeveLook(kind = 'rok') {
   const m = mats();
   if (!m._rokSleeve) m._rokSleeve = { map: m.sleeve.map, normalMap: m.sleeve.normalMap, color: m.sleeve.color.clone() };
   if (kind === 'jacket') { m.sleeve.map = null; m.sleeve.color.set(0x23262a); m.cuff.color.set(0x15171a); setGloveColors(0x232323, 0x2c2b29, 0x141414); }
-  else { m.sleeve.map = m._rokSleeve.map; m.sleeve.color.copy(m._rokSleeve.color); m.cuff.color.set(0x2f3426); setGloveColors(0x2e2d26, 0x3a3833, 0x1c1c18); }
+  else { m.sleeve.map = m._rokSleeve.map; m.sleeve.color.copy(m._rokSleeve.color); m.cuff.color.set(0x2f3426); setGloveColors(0x262624, 0x46423a, 0x121211); }
   m.sleeve.needsUpdate = true; syncArmSleeve();
 }
 

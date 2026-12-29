@@ -19,7 +19,7 @@ export const ROM = {
 };
 const clamp = (v, [a, b]) => Math.min(b, Math.max(a, v));
 export const ARM_SCALE = 0.93;            // the source hand is 209 mm wrist→fingertip; ≈ 195 mm with the glove
-const GLOVE = 0.0013, CUFF = 0.0026, SLEEVE = 0.0062;   // inflation over the skin, metres
+const GLOVE = 0.0029, CUFF = 0.0062, SLEEVE = 0.0150;   // inflation over the skin, metres (padded glove, loose combat-shirt sleeve)
 const CUFF_END = 0.052;                    // the sleeve starts this far up the forearm from the wrist
 
 // ---------------- poses ----------------
@@ -51,11 +51,92 @@ function weaveNormal() {
 export function handMaterials() {
   if (MAT) return MAT;
   const nm = typeof document !== 'undefined' ? weaveNormal() : null;
-  MAT = { glove: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0, vertexColors: true, normalMap: nm, normalScale: new THREE.Vector2(0.22, 0.22) }),
-    colors: { back: new THREE.Color(0x2e2d26), palm: new THREE.Color(0x3a3833), knuckle: new THREE.Color(0x1e1e1a), cuff: new THREE.Color(0x262620) } };
+  const glove = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0, vertexColors: true, normalMap: nm, normalScale: new THREE.Vector2(0.22, 0.22) });
+  glove.onBeforeCompile = gloveShader; glove.customProgramCacheKey = () => 'tacglove1';
+  MAT = { glove,
+    colors: { back: new THREE.Color(0x262624), palm: new THREE.Color(0x46423a), knuckle: new THREE.Color(0x1e1e1a), cuff: new THREE.Color(0x262620) } };
   return MAT;
 }
 const _templates = [];
+// Tactical glove surface detail (Mechanix-style): stretch-fabric back, synthetic-leather palm with grain and a
+// perimeter seam, moulded knuckle guard with flex ridges, a hook-and-loop cuff strap with its pull tab, and
+// stitching along every panel edge. Zones come in `gz` (palm, knuckle, cuff); `ga` = (distance up the forearm
+// from the wrist, angle around the forearm, sleeve flag).
+const GLSL_NOISE = `
+  float gh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(gh(i + vec3(0,0,1)), gh(i + vec3(1,0,1)), f.x), mix(gh(i + vec3(0,1,1)), gh(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+function gloveShader(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gz; attribute vec3 ga; varying vec3 vGz; varying vec3 vGa; varying vec3 vRp;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGz = gz; vGa = ga; vRp = position;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGz; varying vec3 vGa; varying vec3 vRp;' + GLSL_NOISE)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    {
+      float palm = vGz.x, kn = vGz.y, cuff = vGz.z; vec3 rp = vRp * 60.0;
+      // palm: synthetic leather grain, a little sheen and wear
+      float grain = gn(rp * 9.0) * 0.6 + gn(rp * 23.0) * 0.4;
+      diffuseColor.rgb *= mix(1.0, 0.86 + 0.24 * grain, palm);
+      roughnessFactor = mix(roughnessFactor, 0.62 + 0.14 * grain, palm);
+      // stretch fabric back: faint heathered yarn
+      diffuseColor.rgb *= mix(0.93 + 0.12 * gn(rp * 40.0), 1.0, max(palm, kn));
+      // knuckle guard: moulded rubber, glossier, flex ridges across the fingers
+      float ridge = smoothstep(0.35, 0.5, abs(fract(vGa.x * 140.0) - 0.5));
+      diffuseColor.rgb *= mix(1.0, 0.8 + 0.35 * ridge, kn);
+      roughnessFactor = mix(roughnessFactor, 0.42, kn);
+      // seams: where panels meet (palm/back, knuckle edge), a darker welt with lighter stitches
+      float seamP = 1.0 - smoothstep(0.0, 0.09, abs(palm - 0.5));
+      float seamK = (1.0 - smoothstep(0.0, 0.12, abs(kn - 0.45))) * step(0.02, kn);
+      float st = step(0.45, fract((vRp.x + vRp.y + vRp.z) * 900.0));
+      float seam = max(seamP, seamK);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.6, seam * 0.6);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.17), seam * st * 0.35);
+      // cuff: hook-and-loop strap over the back of the wrist, edged, with a rubber pull tab
+      float strap = smoothstep(0.2, 0.5, cuff) * step(-0.008, vGa.x) * step(vGa.x, 0.032);
+      float onBack = smoothstep(-0.9, -0.2, vGa.y) * (1.0 - smoothstep(2.2, 2.8, vGa.y));
+      strap *= onBack;
+      float edge = 1.0 - smoothstep(0.0, 0.0028, min(abs(vGa.x + 0.008), abs(vGa.x - 0.032)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.085, 0.08) * (0.85 + 0.3 * gn(rp * 30.0)), strap);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), strap * edge * 0.8);
+      roughnessFactor = mix(roughnessFactor, 0.95, strap);
+      float tab = step(abs(vGa.y - 0.4), 0.2) * step(-0.004, vGa.x) * step(vGa.x, 0.026) * smoothstep(0.2, 0.5, cuff);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05), tab * 0.85);
+      roughnessFactor = mix(roughnessFactor, 0.45, tab);
+      // cuff top edge binding
+      float bind = (1.0 - smoothstep(0.0, 0.003, abs(vGa.x - 0.002))) * step(0.3, cuff);
+      diffuseColor.rgb *= 1.0 - 0.45 * bind;
+    }`);
+}
+// Combat-shirt sleeve: flat-felled seam along the underside of the forearm, a double-stitched hem, cloth weave
+// shading and soft dirt toward the cuff.
+export function sleeveShader(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ga; varying vec3 vGa; varying vec3 vRp;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGa = ga; vRp = position;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGa; varying vec3 vRp;' + GLSL_NOISE)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    {
+      float u = vGa.x - ${CUFF_END.toFixed(4)}, a = vGa.y;
+      vec3 rp = vRp * 60.0;
+      // seam on the underside (palm side): a raised welt with two stitch rows
+      float da = abs(a + 1.5708); da = min(da, abs(a + 1.5708 + 6.2832));
+      float welt = 1.0 - smoothstep(0.03, 0.09, da);
+      float rows = (1.0 - smoothstep(0.0, 0.012, abs(da - 0.07))) * step(0.5, fract(u * 260.0));
+      diffuseColor.rgb *= 1.0 - 0.28 * welt;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.27, 0.22), rows * 0.6);
+      // hem: folded edge, darker band, two stitch lines
+      float hem = 1.0 - smoothstep(0.012, 0.016, u);
+      diffuseColor.rgb *= 1.0 - 0.18 * hem;
+      float hs = (1.0 - smoothstep(0.0, 0.0012, abs(u - 0.006))) + (1.0 - smoothstep(0.0, 0.0012, abs(u - 0.011)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.25, 0.2), clamp(hs, 0.0, 1.0) * step(0.5, fract(a * 40.0)) * 0.7);
+      // ripstop grid and wear
+      float grid = max(step(0.93, fract(rp.x * 3.0 + rp.z * 0.2)), step(0.93, fract(rp.y * 3.0)));
+      diffuseColor.rgb *= 1.0 - 0.06 * grid;
+      float dirt = smoothstep(0.08, 0.0, u) * (0.5 + 0.5 * gn(rp * 4.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.82, 0.78, 0.7), dirt * 0.5);
+      diffuseColor.rgb *= 0.92 + 0.16 * gn(rp * 2.0);
+      roughnessFactor = mix(roughnessFactor, 0.92, 0.6);
+    }`);
+}
 // glove colours: back of the hand / palm leather / knuckle guard and cuff
 export function setGloveColors(back, palm, knuckle) {
   const m = handMaterials(); m.colors.back.set(back); m.colors.palm.set(palm); m.colors.knuckle.set(knuckle); m.colors.cuff.set(knuckle).lerp(new THREE.Color(back), 0.5);
@@ -101,7 +182,7 @@ export function armsTemplate(raw) {
   const keep = [];
   for (let i = 0; i < pos.count; i += 3) { let ok = true; for (let k = 0; k < 3; k++) if (dropBone.test(dom(i + k))) ok = false; if (ok) keep.push(i); }
   // build the glove/sleeve geometry (non-indexed, as the source): inflate along the normal, zone colours, groups
-  const P = [], N = [], UV = [], SI = [], SW = [], Z = [], C = [];
+  const P = [], N = [], UV = [], SI = [], SW = [], Z = [], C = [], A = [];
   const groups = [[], []];   // triangle starts: glove, sleeve
   const v = new THREE.Vector3(), n = new THREE.Vector3();
   // source vertices (world), then every triangle is clipped at the cuff line so the sleeve hem is a clean edge
@@ -115,9 +196,30 @@ export function armsTemplate(raw) {
       // inflation by distance along the forearm: glove → thicker gauntlet → rolled sleeve hem → sleeve
       let inf = GLOVE, cuff = 0;
       if (along > -0.012) { const k1 = THREE.MathUtils.smoothstep(along, -0.012, 0.004); inf = THREE.MathUtils.lerp(GLOVE, CUFF, k1); cuff = k1; }
-      if (sl) inf = along < CUFF_END + 0.008 ? SLEEVE + 0.0024 : THREE.MathUtils.lerp(SLEEVE + 0.0024, SLEEVE, THREE.MathUtils.smoothstep(along, CUFF_END + 0.008, CUFF_END + 0.02));
+      let nn = V.n;
+      if (sl) {
+        // a loose sleeve: it hangs off the forearm (more slack underneath, grows toward the elbow), the hem is
+        // gathered over the glove cuff, and the cloth bunches into soft folds around the forearm
+        const u = along - CUFF_END, rad = V.w.clone().sub(s.wrist).addScaledVector(s.toElbow, -along);
+        const ang = Math.atan2(rad.dot(s.back), rad.dot(new THREE.Vector3().crossVectors(s.toElbow, s.back)));
+        const under = Math.max(0, -V.n.dot(s.back));                   // palm side of the forearm sags
+        const base = SLEEVE + 0.010 * THREE.MathUtils.smoothstep(u, 0.0, 0.16) + 0.006 * under * THREE.MathUtils.smoothstep(u, 0.01, 0.1);
+        const ph = u / 0.034 * Math.PI * 2 + 1.6 * Math.sin(ang * 2 + 0.7) + 0.8 * Math.sin(ang * 3 + u * 9);
+        const amp = (0.0058 - 0.0030 * THREE.MathUtils.smoothstep(u, 0.04, 0.2)) * THREE.MathUtils.smoothstep(u, 0.004, 0.018);
+        const fold = amp * (Math.sin(ph) * 0.5 + 0.5) ** 1.6;
+        const hem = 0.0035 * (1 - THREE.MathUtils.smoothstep(u, 0.0, 0.012));   // rolled, doubled hem edge
+        inf = base + fold + hem;
+        // tilt the normal with the fold slope so the folds catch the light
+        const slope = amp * 1.6 * (Math.sin(ph) * 0.5 + 0.5) ** 0.6 * Math.cos(ph) * 0.5 * (Math.PI * 2 / 0.034);
+        nn = V.n.clone().addScaledVector(s.toElbow, -Math.max(-1.2, Math.min(1.2, slope))).normalize();
+      }
+      if (!sl && along < 0.004) {   // padded knuckle guard on the back of the hand, a thicker palm patch
+        const pd0 = V.n.dot(s.palmN);
+        if (pd0 < -0.35) { const seg = new THREE.Line3(s.knuckles[0], s.knuckles[1]); const cp = seg.closestPointToPoint(V.w, true, new THREE.Vector3()); inf += 0.0024 * (1 - THREE.MathUtils.smoothstep(cp.distanceTo(V.w), 0.012, 0.02)); }
+        if (pd0 > 0.4 && V.w.distanceTo(s.wrist) < 0.085) inf += 0.0010;
+      }
       const p = V.w.clone().addScaledVector(V.n, inf);
-      const lv = p.applyMatrix4(inv), ln = V.n.clone().applyMatrix3(invN).normalize();
+      const lv = p.applyMatrix4(inv), ln = nn.clone().applyMatrix3(invN).normalize();
       P.push(lv.x, lv.y, lv.z); N.push(ln.x, ln.y, ln.z); UV.push(V.uv[0], V.uv[1]);
       const top = [...V.bw.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4); const sum = top.reduce((a2, e) => a2 + e[1], 0) || 1;
       for (let q = 0; q < 4; q++) { SI.push(top[q] ? top[q][0] : 0); SW.push(top[q] ? top[q][1] / sum : 0); }
@@ -127,6 +229,8 @@ export function armsTemplate(raw) {
       let kn = 0;
       if (handPart && pd < -0.35) { const seg = new THREE.Line3(s.knuckles[0], s.knuckles[1]); const cp = seg.closestPointToPoint(V.w, true, new THREE.Vector3()); kn = 1 - THREE.MathUtils.smoothstep(cp.distanceTo(V.w), 0.014, 0.019); }
       Z.push(palm, kn, !sl ? cuff * 0.85 : 0); C.push(1, 1, 1);
+      { const r2 = V.w.clone().sub(s.wrist).addScaledVector(s.toElbow, -along); const sgn = s === side.right ? 1 : -1;
+        A.push(along, Math.atan2(r2.dot(s.back), sgn * r2.dot(new THREE.Vector3().crossVectors(s.toElbow, s.back))), sl); }
     }
     groups[sl].push(P.length / 3 - 3);
   };
@@ -154,6 +258,7 @@ export function armsTemplate(raw) {
   g.setAttribute('uv', new THREE.BufferAttribute(take(UV, 2), 2)); g.setAttribute('color', new THREE.BufferAttribute(take(C, 3), 3));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(take(SI, 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(take(SW, 4), 4));
   const zones = take(Z, 3);
+  g.setAttribute('gz', new THREE.BufferAttribute(zones, 3)); g.setAttribute('ga', new THREE.BufferAttribute(take(A, 3), 3));
   g.addGroup(0, groups[0].length * 3, 0); g.addGroup(groups[0].length * 3, groups[1].length * 3, 1);
   t = { raw, geometry: g, zones, sm: sm.name, scaleLocal };
   paintGlove(t); _templates.push(t);
