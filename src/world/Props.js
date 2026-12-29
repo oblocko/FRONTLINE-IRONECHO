@@ -193,9 +193,9 @@ export class Props {
     const gy = this.world.heightFn(x, z);
     const shape = new THREE.Shape(); shape.moveTo(-0.3, 0); shape.lineTo(0.3, 0); shape.lineTo(0.3, 0.08); shape.lineTo(0.12, 0.3); shape.lineTo(0.08, 0.8); shape.lineTo(-0.08, 0.8); shape.lineTo(-0.12, 0.3); shape.lineTo(-0.3, 0.08);
     const g = new THREE.ExtrudeGeometry(shape, { depth: 2.4, bevelEnabled: false }); g.translate(0, 0, -1.2);
-    const m = new THREE.Mesh(g, pbr('concrete', { repeat: [0.6, 0.6] })); m.position.set(x, gy, z); m.rotation.y = rotQ * Math.PI / 2 + Math.PI / 2;
+    const m = new THREE.Mesh(g, pbr('concrete', { repeat: [0.6, 0.6] })); m.position.set(x, gy, z); m.rotation.y = rotQ * Math.PI / 2;   // rotQ 0: long axis along z, as the library model
     m.castShadow = m.receiveShadow = true; this.scene.add(m);
-    const [sx, sz] = rotQ % 2 ? [0.6, 2.4] : [2.4, 0.6];
+    const [sx, sz] = rotQ % 2 ? [2.4, 0.6] : [0.6, 2.4];
     this.world.addBoxCentered(V(x, gy + 0.4, z), V(sx, 0.8, sz), { surface: 'concrete', cover: true });
   }
   // Chain-link fence with barbed wire coil, from a to b (axis-aligned segments preferred)

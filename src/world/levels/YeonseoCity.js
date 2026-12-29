@@ -126,10 +126,10 @@ export class YeonseoCity {
     this.exit = k.subwayEntrance(C.stationExit.x, C.stationExit.z, Math.PI / 2 * 0, '연서역 3번 출구');
     // barricades closing side streets
     for (const z of C.cross) for (const s of [-1, 1]) {
-      for (let dz = -6; dz <= 6; dz += 2.5) p.jerseyBarrier(s * 52, z + dz, 1);
+      for (let dz = -6.4; dz <= 6.41; dz += 1.6) p.jerseyBarrier(s * 52, z + dz, 0);   // continuous row of 1.57 m barriers
     }
     // evacuation checkpoint at the far south
-    for (let x = -10; x <= 10; x += 2.6) if (Math.abs(x) > 4) p.jerseyBarrier(x, 205, 0);
+    for (const sx of [-1, 1]) for (let x = 4.6; x <= 11.2; x += 1.6) p.jerseyBarrier(sx * x, 205, 1);   // two lanes left open for the checkpoint
     p.sandbagWall(-8, 200, 4, 3); p.sandbagWall(8, 200, 4, 3);
     p.sign(0, 207, '대피 검문소', { sub: 'EVACUATION CHECKPOINT', bg: '#2f4a33', rotY: Math.PI, w: 3, h: 1, height: 2.6 });
   }
