@@ -43,6 +43,7 @@ const cache = new Map();
 // `arm` packs AO/roughness/metalness (glTF layout), matching how pbr() reads G=rough, B=metal.
 export const PHOTO = {
   snowground: 'snow_02', asphalt: 'asphalt_snow', asphaltCity: 'asphalt_01', dirt: 'stony_dirt_path', concrete: 'concrete_wall_008', tileWall: 'long_white_tiles', tileFloor: 'granite_tile',
+  wallTile: 'rectangular_facade_tiles', wallRender: 'painted_plaster_wall', wallBeige: 'beige_wall_001', wallBrick: 'red_brick_03', wallConc: 'white_plaster_02', sidewalk: 'concrete_pavement_02',
   plaster: 'grey_plaster', brick: 'brick_wall_001', roofTiles: 'grey_roof_tiles', corrugated: 'corrugated_iron', wood: 'brown_planks_03', metal: 'metal_plate',
 };
 const photo = new Map();      // recipe -> {map, normalMap, roughnessMap}
@@ -156,6 +157,8 @@ const RECIPES = {
   },
   asphaltCity(size) { return RECIPES.asphalt(size); },
   tileWall(size) { return RECIPES.concrete(size); },
+  wallTile(size) { return RECIPES.plaster(size); }, wallRender(size) { return RECIPES.plaster(size); }, wallBeige(size) { return RECIPES.plaster(size); },
+  wallBrick(size) { return RECIPES.brick(size); }, wallConc(size) { return RECIPES.concrete(size); }, sidewalk(size) { return RECIPES.concrete(size); },
   tileFloor(size) { return RECIPES.concrete(size); },
   asphalt(size) {
     const N = makeNoiseSet(21, 8), P = makeNoiseSet(9, 64, 2), W = makeNoiseSet(3, 2, 4);

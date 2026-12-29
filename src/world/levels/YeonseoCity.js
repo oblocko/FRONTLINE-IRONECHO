@@ -61,7 +61,7 @@ export class YeonseoCity {
     const g = this.game, scene = g.renderer.scene, C = CITY, k = this.kit;
     const big = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), pbr('concrete', { repeat: [300, 300], color: 0x8e8c86, key: 'pavement' }));
     big.rotation.x = -Math.PI / 2; big.position.y = -0.01; big.receiveShadow = true; scene.add(big);
-    const road = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), pbr('asphaltCity', { repeat: [(x1 - x0) / 4, (z1 - z0) / 4], color: 0x8a8a8a, key: `road${x0}${z0}` }));
+    const road = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), pbr('asphaltCity', { repeat: [(x1 - x0) / 4, (z1 - z0) / 4], color: 0x7f878f, key: `road${x0}${z0}` }));
       m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.005, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m); };
     road(-C.avenueHalf, C.avenueHalf, C.bounds.minZ, C.bounds.maxZ);
     for (const z of C.cross) road(-56, 56, z - 7, z + 7);
@@ -95,7 +95,10 @@ export class YeonseoCity {
       // 3D windows: the avenue face (above the shop band); end walls on the cross streets / the plaza gap;
       // side walls of a block that rises above its neighbour, from the neighbour's roof up
       row.forEach((b, i) => {
-        const faces = [{ n: [-side, 0], startFloor: 2 }];
+        // upper-floor tenants with a panel sign on the spandrel under their windows (no AC unit on those floors)
+        const fl = Math.floor(b.h / 3); b.signFloors = new Set();
+        if (b.h < 45) for (let f = 2; f < Math.min(fl, 8); f++) if (((b.seed * 31 + f * 17) % 100) < 62) b.signFloors.add(f);
+        const faces = [{ n: [-side, 0], startFloor: 2, ac: (f) => (b.signFloors.has(f) ? 0 : 0.14) }];
         for (const [dz, j] of [[-1, i - 1], [1, i + 1]]) {
           const nb = row[j]; const gap = !nb || Math.abs(nb.z - b.z) > (nb.d + b.d) / 2 + 2;
           if (gap) faces.push({ n: [0, dz], startFloor: 1 }); else if (nb.h < b.h - 3) faces.push({ n: [0, dz], minY: nb.h + 1.5 });
@@ -122,7 +125,8 @@ export class YeonseoCity {
     }
     // signals: YeonseoStreet.signals (far-side mast arms over the lanes)
     k.busShelter(-14.2, 66, Math.PI / 2); k.busShelter(14.2, -70, -Math.PI / 2);
-    p.bareTrees([-150, -95, -60, 0, 60, 90, 150, 180].flatMap((z) => [{ x: -14.4, z, s: 0.8 }, { x: 14.4, z: z + 9, s: 0.8 }]).filter((t) => !C.cross.some((c) => Math.abs(t.z - c) < 9) && !(t.x > 0 && Math.abs(t.z - 22) < 8)));
+    this.trees = [-150, -95, -60, 0, 60, 90, 150, 180].flatMap((z) => [{ x: -14.4, z, s: 0.8 }, { x: 14.4, z: z + 9, s: 0.8 }]).filter((t) => !C.cross.some((c) => Math.abs(t.z - c) < 9) && !(t.x > 0 && Math.abs(t.z - 22) < 8));
+    p.bareTrees(this.trees);
     this.exit = k.subwayEntrance(C.stationExit.x, C.stationExit.z, Math.PI / 2 * 0, '연서역 3번 출구');
     // barricades closing side streets
     for (const z of C.cross) for (const s of [-1, 1]) {

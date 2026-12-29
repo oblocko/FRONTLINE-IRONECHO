@@ -12,6 +12,12 @@ All assets below are CC0 1.0 (public domain) from Poly Haven. Attribution is not
 | texture | `concrete_wall_008` | Concrete Wall 008 | Charlotte Baglioni, Dario Barresi | CC0 1.0 | https://polyhaven.com/a/concrete_wall_008 |
 | texture | `long_white_tiles` | Long White Tiles | Sergej Majboroda, Jenelle van Heerden | CC0 1.0 | https://polyhaven.com/a/long_white_tiles |
 | texture | `granite_tile` | Granite Tile | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/granite_tile |
+| texture | `rectangular_facade_tiles` | Rectangular Facade Tiles | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/rectangular_facade_tiles |
+| texture | `painted_plaster_wall` | Painted Plaster Wall | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/painted_plaster_wall |
+| texture | `beige_wall_001` | Beige Wall 001 | Dimitrios Savva, Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/beige_wall_001 |
+| texture | `red_brick_03` | Red Brick 03 | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/red_brick_03 |
+| texture | `white_plaster_02` | White Plaster 02 | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/white_plaster_02 |
+| texture | `concrete_pavement_02` | Concrete Pavement 02 | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/concrete_pavement_02 |
 | texture | `grey_plaster` | Grey Plaster | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/grey_plaster |
 | texture | `brick_wall_001` | Brick Wall 001 | Rob Tuytel, Dimitrios Savva | CC0 1.0 | https://polyhaven.com/a/brick_wall_001 |
 | texture | `corrugated_iron` | Corrugated Iron | Jenelle van Heerden, Dimitrios Savva | CC0 1.0 | https://polyhaven.com/a/corrugated_iron |

@@ -157,7 +157,7 @@ export class Facades {
         if (this.parts.shutter && r >= lit && rnd() < shutter) this.put('shutter', x, wy, z, rot, trim);
         if (this.parts.guard && rnd() < (typeof guard === 'function' ? guard(f) : guard)) this.put('guard', x, wy, z, rot, null);
         if (this.parts.grille) this.put('grille', x, wy, z, rot, null);
-        if (this.parts.ac && f > startFloor - 1 && rnd() < ac) { this.put('ac', x, wy, z, rot, null); this.put('acgrille', x, wy, z, rot, null); }
+        if (this.parts.ac && f > startFloor - 1 && rnd() < (typeof ac === 'function' ? ac(f) : ac)) { this.put('ac', x, wy, z, rot, null); this.put('acgrille', x, wy, z, rot, null); }
       }
       // continuous floor band at each floor line (concrete slab edge)
       if (bands && S.band && f > 0 && fy >= minY - S.floorH) this.put('band', cx + nx * S.bandOut / 2, fy, cz + nz * S.bandOut / 2, rot, trim, len + 0.02, S.band, S.bandOut);

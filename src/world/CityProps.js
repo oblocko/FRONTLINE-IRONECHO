@@ -8,6 +8,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const facadeCache = new Map();
 
 // Facade texture: 4 x 4 bays (each bay = one 3 m floor x 3 m window module)
+// [photo texture, real size in metres, tint]
+export const KOREA_WALLS = [['wallTile', 2, 0xf2efe8], ['wallRender', 2, 0xd4d8da], ['wallBeige', 3, 0xffffff], ['wallBrick', 1, 0xe6dcd6], ['wallConc', 1, 0xdedcd6], ['wallRender', 2, 0xe8e2d4]];
 export const FACADE_WALLS = [['#c9c4b8', '#8d887c'], ['#9aa1a6', '#6d7378'], ['#d8d2c4', '#a39b88'], ['#7d7468', '#5a5249'], ['#b8b9b4', '#83847f']];
 // plain = true: the wall only (render, panel joints, grime) for faces that carry 3D windows (Facade.js)
 export function facadeTexture(kind = 0, seed = 1, plain = false) {
@@ -66,7 +68,7 @@ const SHOPS = [['편의점', '24H', '#1f6f4a'], ['약국', 'PHARMACY', '#2a8a4a'
 const SHOP_INTERIOR = { 편의점: 0, 약국: 3, 연서치킨: 2, '카페 바다': 1, 연서은행: 4, 안경원: 5, 분식: 2, 부동산: 4, 휴대폰: 5, 병원: 3, 세탁소: 0, 노래방: 6 };
 
 export class CityKit {
-  constructor(game) { this.game = game; this.scene = game.renderer.scene; this.world = game.world; this.shopIdx = 0; }
+  constructor(game) { this.game = game; this.scene = game.renderer.scene; this.world = game.world; this.shopIdx = 0; this.shops = []; }
 
   // Solid city building (exterior only) with facade, storefront band and roof clutter.
   // faces: [{ n: [nx, nz], minY, startFloor }] get 3D windows from this.facades (Facade.js) on a plain wall
@@ -76,13 +78,19 @@ export class CityKit {
     const roof = pbr('concrete', { color: 0x8a8a86, key: 'cityroof' });
     const F = this.facades ? faces : [];
     const has = (nx, nz) => F.find((f) => f.n[0] === nx && f.n[1] === nz);
-    const mats = [mk(d / 12, h / 12, has(1, 0) ? plain : tex), mk(d / 12, h / 12, has(-1, 0) ? plain : tex), roof, roof, mk(w / 12, h / 12, has(0, 1) ? plain : tex), mk(w / 12, h / 12, has(0, -1) ? plain : tex)];
+    // Korean blocks: the faces that carry 3D windows get a photographed cladding per building kind —
+    // ceramic facade tile, painted render, beige render, brick, weathered concrete (sizes = the photo's real size)
+    const korea = this.facades?.style === 'korea';
+    const wallMat = (len, hh) => { const [tk, size, tint] = KOREA_WALLS[(kind + seed) % KOREA_WALLS.length];
+      return pbr(tk, { repeat: [len / size, hh / size], color: tint, key: `kw${tk}|${len.toFixed(1)}|${hh.toFixed(1)}` }); };
+    const face = (len, n) => (has(...n) ? (korea ? wallMat(len, h) : mk(len / 12, h / 12, plain)) : mk(len / 12, h / 12, tex));
+    const mats = [face(d, [1, 0]), face(d, [-1, 0]), roof, roof, face(w, [0, 1]), face(w, [0, -1])];
     const floors = Math.floor(h / 3);
     for (const f of F) {
       const [nx, nz] = f.n, len = nx ? d : w;
       this.facades.face({ cx: x + nx * w / 2, cz: z + nz * d / 2, nx, nz, len, floors, startFloor: f.startFloor ?? 0, minY: f.minY ?? -1,
         wall: new THREE.Color(FACADE_WALLS[kind % FACADE_WALLS.length][0]).getHex(), frame: [0x8e9498, 0x3a3e42, 0xc8c8c0, 0x6a5a48][(seed + kind) % 4],
-        lit: 0.03, guard: kind % 2 === 0 ? 0.55 : 0.08, ac: 0.14 });
+        lit: 0.03, guard: kind % 2 === 0 ? 0.55 : 0.08, ac: f.ac ?? 0.14 });
     }
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); b.position.set(x, h / 2, z); b.castShadow = true; b.receiveShadow = true; this.scene.add(b);
     this.world.addBoxCentered(V(x, h / 2, z), V(w, h, d), { surface: 'concrete', cover: true, walkable: false });
@@ -110,6 +118,7 @@ export class CityKit {
       for (let i = 0; i < n; i++) {
         const off = -len / 2 + (i + 0.5) * len / n; const [name, sub, col] = SHOPS[this.shopIdx++ % SHOPS.length];
         const cx = x + nx * (w / 2 + 0.02) + (nx ? 0 : off), cz = z + nz * (d / 2 + 0.02) + (nz ? 0 : off);
+        { const it = SHOP_INTERIOR[name] ?? 0; this.shops.push({ cx, cz, nx, nz, sw: len / n - 1.2, name, sub, col: [col, '#ffffff', '#ffffff'], cat: it === 1 ? 'cafe' : it === 2 ? 'restaurant' : 'store' }); }
         if (this.facades) {
           // shop window with the shop behind it, in an aluminium frame on a low stall riser
           this.facades.shop(cx, 1.8, cz, Math.atan2(nx, nz), len / n - 1.2, 3.0, { lit: 0.3, type: SHOP_INTERIOR[name] ?? 0 });
@@ -117,6 +126,15 @@ export class CityKit {
           for (const [ox, oy, sx, sy] of [[0, 0.27, sw + 0.16, 0.14], [0, 3.33, sw + 0.16, 0.14], [-sw / 2, 1.8, 0.1, 3.2], [sw / 2, 1.8, 0.1, 3.2], [sw / 6, 1.8, 0.06, 3.0]]) {
             const m = new THREE.Mesh(new THREE.BoxGeometry(along ? sx : 0.1, sy, along ? 0.1 : sx), fr);
             m.position.set(cx + (along ? ox : nx * 0.04), oy, cz + (along ? nz * 0.04 : -ox * nx)); this.scene.add(m);
+          }
+          // roller shutter pulled down over some shops (evacuated street): full or half way, on guide rails
+          if (this.facades.style === 'korea' && ((this.shopIdx * 7 + seed) % 10) < 4) {
+            const full = ((this.shopIdx + seed) % 3) !== 0, top = 3.3, bot = full ? 0.3 : 1.7, sh = top - bot;
+            const shm = pbr('corrugated', { color: 0xb8bcbc, repeat: [sw / 2, sh / 2], key: `shutter${sw.toFixed(1)}|${sh.toFixed(1)}` });
+            const plate = new THREE.Mesh(new THREE.BoxGeometry(along ? sw + 0.1 : 0.03, sh, along ? 0.03 : sw + 0.1), shm);
+            plate.position.set(cx + (along ? 0 : nx * 0.11), bot + sh / 2, cz + (along ? nz * 0.11 : 0)); plate.castShadow = true; this.scene.add(plate);
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(along ? sw + 0.1 : 0.06, 0.06, along ? 0.06 : sw + 0.1), pbr('metal', { color: 0x5a5e60, key: 'shutterbar' }));
+            bar.position.set(plate.position.x, bot + 0.03, plate.position.z); this.scene.add(bar);
           }
           const riser = new THREE.Mesh(new THREE.BoxGeometry(along ? sw : 0.14, 0.3, along ? 0.14 : sw), pbr('concrete', { color: 0x5a5a58, key: 'riser' })); riser.position.set(cx, 0.15, cz); this.scene.add(riser);
         } else {
