@@ -47,6 +47,14 @@ export const PHOTO = {
 };
 const photo = new Map();      // recipe -> {map, normalMap, roughnessMap}
 const photoFailed = new Set();
+// The snow photo has hard dark cracks that read as dirt streaks once the texture repeats across a field:
+// lift the darks toward the snow's mean so only the soft drifts remain (the normal map keeps the relief).
+function softenSnow(img) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const id = g.getImageData(0, 0, c.width, c.height), a = id.data; let m = 0; for (let i = 0; i < a.length; i += 4) m += a[i] + a[i + 1] + a[i + 2]; m /= a.length * 0.75;
+  for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) { const v = a[i + k], d = v - m; a[i + k] = m + (d < 0 ? d * 0.3 : d * 0.7); }
+  g.putImageData(id, 0, 0); return c;
+}
 function loadImage(url) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
 // Load all photo textures; resolves when done (failures fall back to procedural recipes).
 export async function preloadPhotoTextures(onProgress = () => {}) {
@@ -57,7 +65,7 @@ export async function preloadPhotoTextures(onProgress = () => {}) {
     try {
       const [d, nm, arm] = await Promise.all([loadImage(`${base}_diff_1k.jpg`), loadImage(`${base}_nor_gl_1k.jpg`), loadImage(`${base}_arm_1k.jpg`)]);
       const mk = (img, srgb) => { const t = new THREE.Texture(img); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
-      photo.set(n, { map: mk(d, true), normalMap: mk(nm, false), roughnessMap: mk(arm, false), photo: true });
+      photo.set(n, { map: mk(n === 'snowground' ? softenSnow(d) : d, true), normalMap: mk(nm, false), roughnessMap: mk(arm, false), photo: true });
     } catch (e) { photoFailed.add(n); console.warn(`photo texture ${id} unavailable, using procedural ${n}`); }
     onProgress(++done / names.length);
   }));

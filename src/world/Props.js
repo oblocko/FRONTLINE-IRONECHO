@@ -11,6 +11,53 @@ import { buildK21 } from '../vehicles/K21Turret.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
+// Alpha-tested foliage / mesh loses coverage in lower mips (the average alpha drops below the cutoff and the surface
+// dissolves at range). Scale alpha up with the mip level actually sampled (after B. Golus, 'Anti-aliased Alpha Test').
+export function coverageAlpha(mat, texSize, k = 0.25) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
+      #ifdef USE_MAP
+        { vec2 tdx = dFdx(vMapUv * ${texSize.toFixed(1)}), tdy = dFdy(vMapUv * ${texSize.toFixed(1)});
+          float lod = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy))));
+          diffuseColor.a *= 1.0 + lod * ${k.toFixed(3)}; }
+      #endif
+      #include <alphatest_fragment>`);
+  };
+  const key = mat.customProgramCacheKey?.() || '';
+  mat.customProgramCacheKey = () => key + '|cov' + texSize + k;
+}
+
+// ---------------- bare deciduous tree ----------------
+function bareTreeGeometry(variant) {
+  let seed = 31 + variant * 57; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const parts = [];
+  const limb = (start, dir, len, rad, depth) => {
+    // a limb is 3 kinked segments; each segment is a tapered cylinder from the end of the last one
+    let p = start.clone(), d = dir.clone(); const n = 3, r1 = rad * 0.55;
+    for (let k = 0; k < n; k++) {
+      const segLen = len / n, ra = rad + (r1 - rad) * (k / n), rb = rad + (r1 - rad) * ((k + 1) / n);
+      const g = new THREE.CylinderGeometry(rb, ra, segLen * 1.04, depth < 2 ? 7 : 5, 1, true); g.translate(0, segLen / 2, 0);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); g.applyQuaternion(q); g.translate(p.x, p.y, p.z); parts.push(g);
+      p = p.clone().addScaledVector(d, segLen);
+      d = d.clone().add(new THREE.Vector3((r() - 0.5) * 0.35, depth === 0 ? 0.05 : 0.08, (r() - 0.5) * 0.35)).normalize();
+      if (depth < 3 && k >= (depth === 0 ? 1 : 0)) {
+        const kids = depth === 0 ? 2 : (r() < 0.6 ? 2 : 1);
+        for (let c = 0; c < kids; c++) {
+          const a = r() * Math.PI * 2, out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+          const cd = d.clone().multiplyScalar(0.55).addScaledVector(out, 0.75 + r() * 0.3).add(new THREE.Vector3(0, 0.25 + r() * 0.3, 0)).normalize();
+          limb(p, cd, len * (0.5 + r() * 0.15), rb * 0.72, depth + 1);
+        }
+      }
+    }
+  };
+  limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0), 4.2 + variant * 0.5, 0.2, 0);
+  const geo = mergeGeometries(parts.map((g) => g.toNonIndexed ? g : g));
+  geo.computeVertexNormals(); geo.computeBoundingSphere();
+  return geo;
+}
+
 // ---------------- conifer cards ----------------
 let CONIFER_TEX = null;
 function needleTexture() {
@@ -52,6 +99,7 @@ function coniferMaterials(snow) {
     };
     crown.customProgramCacheKey = () => 'conifer-snow';
   }
+  coverageAlpha(crown, 512, 0.22);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.42, side: THREE.DoubleSide });
   return (CONIFER_MATS[key] = { crown, depth });
 }
@@ -124,14 +172,16 @@ export class Props {
     const gy = y ?? this.world.heightFn(x, z);
     const grp = new THREE.Group(); grp.position.set(x, gy, z); grp.rotation.y = rotQ * Math.PI / 2;
     const bagGeo = new THREE.CapsuleGeometry(0.16, 0.36, 3, 8); bagGeo.rotateZ(Math.PI / 2); bagGeo.scale(1, 0.55, 1);
-    const mat = pbr('sandbag', { repeat: [1, 1] });
+    const mat = pbr('sandbag', { repeat: [1, 1], color: 0x8e8f74, key: 'drab' });   // olive-drab woven bags, not raw yellow sacking
     const per = Math.max(1, Math.floor(length / 0.62));
     const inst = new THREE.InstancedMesh(bagGeo, mat, per * rows);
     const d = new THREE.Object3D(); let k = 0;
     for (let r = 0; r < rows; r++) for (let i = 0; i < per; i++) {
       d.position.set(-length / 2 + 0.31 + i * 0.62 + (r % 2) * 0.31 * (i < per - 1 ? 1 : 0), 0.1 + r * 0.19, (Math.random() - 0.5) * 0.04);
       d.rotation.set((Math.random() - .5) * 0.08, (Math.random() - .5) * 0.12, (Math.random() - .5) * 0.06);
-      d.updateMatrix(); inst.setMatrixAt(k++, d.matrix);
+      d.scale.set(0.92 + Math.random() * 0.14, 0.85 + Math.random() * 0.3, 0.9 + Math.random() * 0.2);   // filled unevenly, slumped
+      d.updateMatrix(); inst.setMatrixAt(k, d.matrix);
+      const c = 0.82 + Math.random() * 0.3; inst.setColorAt(k++, new THREE.Color(c, c * (0.97 + Math.random() * 0.06), c * 0.95));
     }
     inst.castShadow = inst.receiveShadow = true; grp.add(inst); this.scene.add(grp);
     const h = 0.12 + rows * 0.19; const [sx, sz] = rotQ % 2 ? [0.4, length] : [length, 0.4];
@@ -151,21 +201,22 @@ export class Props {
   // Chain-link fence with barbed wire coil, from a to b (axis-aligned segments preferred)
   fence(ax, az, bx, bz, { height = 3.2, wire = true, collide = true } = {}) {
     if (!this._fenceMat) {
-      const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-      g.strokeStyle = 'rgba(170,175,180,1)'; g.lineWidth = 2.2;
-      g.beginPath(); g.moveTo(0, 32); g.lineTo(32, 0); g.lineTo(64, 32); g.lineTo(32, 64); g.closePath(); g.stroke();
-      g.beginPath(); g.moveTo(-32, 32); g.lineTo(0, 0); g.moveTo(96, 32); g.lineTo(64, 0); g.stroke();
-      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+      const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+      g.strokeStyle = 'rgba(175,180,184,1)'; g.lineWidth = 4.5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, 64); g.lineTo(64, 0); g.lineTo(128, 64); g.lineTo(64, 128); g.closePath(); g.stroke();
+      g.beginPath(); g.moveTo(-64, 64); g.lineTo(0, 0); g.moveTo(192, 64); g.lineTo(128, 0); g.moveTo(-64, 64); g.lineTo(0, 128); g.moveTo(192, 64); g.lineTo(128, 128); g.stroke();
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       this._fenceTex = t;
-      this._fenceMat = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.8, roughness: 0.5, color: 0x9aa0a6 });
-      this._postMat = pbr('metal', { color: 0x777a70 });
+      this._fenceMat = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.35, roughness: 0.55, color: 0xb4bac0 });
+      coverageAlpha(this._fenceMat, 128, 0.42);   // keeps the mesh visible at range instead of dissolving in the mip chain
+      this._postMat = pbr('paintedMetal', { color: 0x8a8e86, key: 'fencepost' });
       this._wireMat = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.9, roughness: 0.4 });
     }
     const len = Math.hypot(bx - ax, bz - az); const ang = Math.atan2(bz - az, bx - ax);
     const segs = Math.max(1, Math.round(len / 3));
     for (let i = 0; i <= segs; i++) {
       const t = i / segs; const x = ax + (bx - ax) * t, z = az + (bz - az) * t; const gy = this.world.heightFn(x, z);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, height + 0.4, 6), this._postMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, height + 0.4, 8), this._postMat);
       post.position.set(x, gy + height / 2, z); post.castShadow = true; this.scene.add(post);
       if (i < segs) {
         const x2 = ax + (bx - ax) * (i + 1) / segs, z2 = az + (bz - az) * (i + 1) / segs; const gy2 = this.world.heightFn(x2, z2);
@@ -248,13 +299,32 @@ export class Props {
       for (const o of ops) {
         const a0 = o.at - o.width / 2, a1 = o.at + o.width / 2;
         seg(cur, a0, 0, h); seg(a0, a1, 0, o.sill); seg(a0, a1, o.sill + o.height, h); cur = a1;
-        if (o.sill > 0) { // window frame + glass
+        // outward normal of this side in local space, and helpers to place parts along / across the wall
+        const out = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] }[sk];
+        const at = (along, off) => { const [lx, lz] = sd.pos(along); return [lx + out[0] * off, lz + out[1] * off]; };
+        const part = (along, off, y, sAlong, sy, sAcross, mat) => { const [lx, lz] = at(along, off); return sd.horiz ? place(lx, y, lz, sAlong, sy, sAcross, mat, { collide: false }) : place(lx, y, lz, sAcross, sy, sAlong, mat, { collide: false }); };
+        const trim = this._trimMat ||= pbr('paintedMetal', { color: 0x8c9088, key: 'trim' });
+        if (o.sill > 0) { // window: glass set into the middle of the wall, a four-sided frame with a mullion, a sill that sticks out
           const [lx, lz] = sd.pos(o.at); const [wx, wz] = L(lx, lz);
           const glass = new THREE.Mesh(new THREE.PlaneGeometry(o.width, o.height), this.glassMat(spec.lit));
           glass.position.set(wx, gy + 0.25 + o.sill + o.height / 2, wz);
-          glass.rotation.y = (sd.horiz ? 0 : Math.PI / 2) - rotQ * Math.PI / 2; grp.add(glass);
-          const frame = new THREE.Mesh(new THREE.BoxGeometry(sd.horiz ? o.width + 0.1 : t + 0.04, 0.08, sd.horiz ? t + 0.04 : o.width + 0.1), pbr('wood', { color: 0x5a4a3a }));
-          frame.position.set(wx, gy + 0.25 + o.sill, wz); frame.rotation.y = -rotQ * Math.PI / 2; grp.add(frame);
+          glass.rotation.y = (sd.horiz ? 0 : Math.PI / 2) - rotQ * Math.PI / 2; grp.add(glass); (grp.userData.glass ||= []).push(glass);
+          const y0 = 0.25 + o.sill, y1 = y0 + o.height, fw = 0.06;
+          for (const s of [-1, 1]) part(o.at + s * (o.width / 2 - fw / 2), 0, (y0 + y1) / 2, fw, o.height, 0.1, trim);   // jambs
+          part(o.at, 0, y1 - fw / 2, o.width, fw, 0.1, trim);                                                     // head
+          part(o.at, 0, y0 + fw / 2, o.width, fw, 0.1, trim);                                                     // bottom rail
+          if (o.width > 1.0) part(o.at, 0, (y0 + y1) / 2, 0.04, o.height - fw * 2, 0.06, trim);                   // mullion
+          part(o.at, t / 2 + 0.04, y0 - 0.03, o.width + 0.16, 0.05, 0.12, pbr('concrete', { color: 0xb8b6ae, key: 'sill' }));   // sill
+        } else { // door: frame, an opened leaf folded back against the inside wall, a canopy and a lamp over it
+          const y1 = 0.25 + o.height, fw = 0.07;
+          for (const s of [-1, 1]) part(o.at + s * (o.width / 2 + fw / 2 - 0.02), t / 2 + 0.01, 0.25 + o.height / 2, fw, o.height, 0.05, trim);
+          part(o.at, t / 2 + 0.01, y1 + fw / 2, o.width + fw * 2, fw, 0.05, trim);
+          const leafMat = this._doorMat ||= pbr('paintedMetal', { color: 0x6f7468, key: 'door' });
+          const hingeLeft = o.at - o.width * 1.5 > -sd.len / 2 + t + 0.1, lc = hingeLeft ? o.at - o.width : o.at + o.width;
+          if (Math.abs(lc) + o.width / 2 < sd.len / 2 - t && !ops.some((q) => q !== o && Math.abs(q.at - lc) < (q.width + o.width) / 2)) part(lc, -t / 2 - 0.04, 0.25 + 1.05, o.width - 0.1, 2.08, 0.04, leafMat);
+          part(o.at, t / 2 + 0.45, y1 + 0.28, o.width + 0.7, 0.09, 0.9, pbr('concrete', { color: 0xa8a6a0, key: 'canopy' }));
+          const lamp = part(o.at, t / 2 + 0.08, y1 + 0.12, 0.22, 0.12, 0.1, new THREE.MeshStandardMaterial({ color: 0x333333, emissive: spec.lit ? 0xffd7a0 : 0x000000, emissiveIntensity: spec.lit ? 1.4 : 0 }));
+          lamp.castShadow = false; (grp.userData.lamps ||= []).push(lamp);
         }
       }
       seg(cur, sd.len / 2, 0, h);
@@ -285,10 +355,17 @@ export class Props {
       grp.userData.light = pl; grp.userData.bulb = bulb;
     }
     grp.userData.floorY = gy + 0.27; grp.userData.L = L; grp.userData.spec = spec;
+    // power cut: interior light, lit windows and door lamps all go dark together
+    grp.userData.setPower = (on) => {
+      if (grp.userData.light) grp.userData.light.intensity = on ? (spec.light?.intensity ?? 4) : 0;
+      if (grp.userData.bulb) grp.userData.bulb.material.color.setHex(on ? 0xffeecc : 0x222222);
+      for (const g of grp.userData.glass || []) g.material = this.glassMat(on && spec.lit);
+      for (const l of grp.userData.lamps || []) l.material.emissiveIntensity = on && spec.lit ? 1.4 : 0;
+    };
     return grp;
   }
   glassMat(lit) {
-    return new THREE.MeshStandardMaterial({ color: lit ? 0xffd28a : 0x1c2730, emissive: lit ? 0x8a6a30 : 0x000000, emissiveIntensity: lit ? 0.6 : 0, metalness: 0.2, roughness: 0.08, transparent: true, opacity: lit ? 0.85 : 0.55, side: THREE.DoubleSide });
+    return this._glass?.[lit ? 1 : 0] || ((this._glass ||= [])[lit ? 1 : 0] = new THREE.MeshStandardMaterial({ color: lit ? 0xffe2b0 : 0x1c2730, emissive: lit ? 0x6a4a20 : 0x000000, emissiveIntensity: lit ? 0.35 : 0, metalness: 0.1, roughness: 0.05, transparent: true, opacity: lit ? 0.32 : 0.5, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.2 }));
   }
   hipRoof(parent, x, y, z, w, d, color, hh, swap, snow = false) {
     const geo = new THREE.BufferGeometry();
@@ -327,10 +404,22 @@ export class Props {
     for (let k = 1; k < 3; k++) for (let s = 0; s < 4; s++) {
       const br = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.06, 0.06), metal); br.position.set(0, k * 2, 0); br.rotation.y = s * Math.PI / 2; br.translateZ(1.1); grp.add(br);
     }
+    // X bracing on every face between the ring braces (a tower held up by horizontals alone reads as a toy)
+    for (let k = 0; k < 3; k++) for (let s = 0; s < 4; s++) for (const dir of [-1, 1]) {
+      const y0 = k * 2, len = Math.hypot(2.2, 2); const br = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.05), metal);
+      br.rotation.order = 'YZX'; br.rotation.y = s * Math.PI / 2; br.rotation.z = dir * Math.atan2(2, 2.2); br.position.set(0, y0 + 1, 0); br.translateZ(1.1); grp.add(br);
+    }
+    // access ladder up the west face to a hatch in the cabin floor
+    { const rail = new THREE.BoxGeometry(0.05, 6.9, 0.05);
+      for (const s of [-1, 1]) { const r = new THREE.Mesh(rail, metal); r.position.set(-1.32, 3.45, s * 0.22); grp.add(r); }
+      for (let y = 0.3; y < 6.8; y += 0.3) { const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 5), metal); rung.rotation.x = Math.PI / 2; rung.position.set(-1.32, y, 0); grp.add(rung); }
+      for (const y of [1.5, 3.5, 5.5]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.04), metal); st.position.set(-1.21, y, 0.22); grp.add(st); const st2 = st.clone(); st2.position.z = -0.22; grp.add(st2); } }
     const cabin = new THREE.Group(); cabin.position.y = 6; grp.add(cabin);
     const fl = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.15, 2.98), metal); cabin.add(fl);   // edge tucked inside the walls
     for (let s = 0; s < 4; s++) { const wl = new THREE.Mesh(new THREE.BoxGeometry(s % 2 ? 2.84 : 3, 1.0, 0.08), metal);   // side walls fit between the front/back walls (no overlapping corners)
-      wl.position.y = 0.55; wl.rotation.y = s * Math.PI / 2; wl.translateZ(1.46); wl.castShadow = true; cabin.add(wl); }
+      wl.material = this._towerWall ||= pbr('corrugated', { color: 0x7d8670, key: 'towerwall' });
+      wl.position.y = 0.55; wl.rotation.y = s * Math.PI / 2; wl.translateZ(1.46); wl.castShadow = true; cabin.add(wl);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(s % 2 ? 2.84 : 3.04, 0.06, 0.12), metal); rail.position.y = 1.08; rail.rotation.y = s * Math.PI / 2; rail.translateZ(1.46); cabin.add(rail); }
     const roof = new THREE.Mesh(new THREE.ConeGeometry(2.4, 0.8, 4), pbr('corrugated', { color: 0x6a7060 })); roof.position.y = 2.6; roof.rotation.y = Math.PI / 4; roof.castShadow = true; cabin.add(roof);
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.08), metal); p.position.set(sx * 1.4, 1.1, sz * 1.4); cabin.add(p); }
     let spot = null;
@@ -340,7 +429,13 @@ export class Props {
       spot = new THREE.SpotLight(0xfff2d8, 60, 90, 0.16, 0.5, 1.2); spot.position.set(x, gy + 7.4, z + 1.2);
       spot.castShadow = false; this.scene.add(spot); this.scene.add(spot.target);
       const beamGeo = new THREE.ConeGeometry(4.5, 40, 16, 1, true); beamGeo.translate(0, -20, 0); beamGeo.rotateX(-Math.PI / 2);
-      const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      // volumetric-looking beam: brightest at the lamp, fading with length, and soft at the cone's silhouette
+      // (view-facing fresnel), so it reads as lit snow haze instead of a solid pale cone
+      const beamMat = this._beamMat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+        uniforms: { color: { value: new THREE.Color(0xfff0d0) } },
+        vertexShader: `varying float vT; varying vec3 vN; varying vec3 vV; void main(){ vT = clamp(position.z / 40.0, 0.0, 1.0); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `uniform vec3 color; varying float vT; varying vec3 vN; varying vec3 vV; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.5); float a = 0.11 * pow(1.0 - vT, 1.6) * edge + 0.006 * (1.0 - vT); gl_FragColor = vec4(color * a, 1.0); }` });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
       beam.position.copy(spot.position); beam.userData.dynamic = true; this.scene.add(beam);
       const st = { spot, beam, lens, t: Math.random() * 10, base: V(x, gy, z), on: true };
       this.animated.push({ update: (dt) => {
@@ -383,24 +478,16 @@ export class Props {
     trunks.castShadow = true; trunks.receiveShadow = true; this.scene.add(trunks);
   }
   bareTrees(points) {
-    const mat = pbr('wood', { color: 0x4a3c30 });
-    for (const pt of points) {
-      const gy = this.world.heightFn(pt.x, pt.z); const grp = new THREE.Group(); grp.position.set(pt.x, gy, pt.z); grp.rotation.y = Math.random() * 6;
-      const s = pt.s ?? 1;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.22 * s, 5 * s, 6), mat); trunk.position.y = 2.5 * s; trunk.castShadow = true; grp.add(trunk);
-      const branch = (parent, len, rad, depth) => {
-        if (depth > 3) return;
-        const n = depth === 0 ? 4 : 2;
-        for (let i = 0; i < n; i++) {
-          const b = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.6, rad, len, 5), mat); b.castShadow = true;
-          const pivot = new THREE.Group(); pivot.position.y = depth === 0 ? (1.5 + i * 0.8) * s - 2.5 * s : len / 2; pivot.rotation.set(0.6 + Math.random() * 0.4, i * 2.4 + Math.random(), 0);
-          b.position.y = len / 2; pivot.add(b); parent.add(pivot); branch(b, len * 0.65, rad * 0.6, depth + 1);
-        }
-      };
-      branch(trunk, 2.2 * s, 0.09 * s, 0);
-      this.scene.add(grp);
-      this.world.addBoxCentered(V(pt.x, gy + 2, pt.z), V(0.4, 4, 0.4), { surface: 'wood', walkable: false });
-    }
+    // leafless deciduous trees: each variant is one merged mesh of tapered, slightly kinked limbs that fork and thin out
+    // toward the tips (no visible joints between parent and child), placed as clones
+    const mat = this._barkMat ||= pbr('wood', { color: 0x4a4036, key: 'bark' });
+    if (!this._bareGeos) this._bareGeos = [0, 1, 2].map((v) => bareTreeGeometry(v));
+    points.forEach((pt, i) => {
+      const gy = this.world.heightFn(pt.x, pt.z), s = pt.s ?? 1;
+      const m = new THREE.Mesh(this._bareGeos[i % 3], mat); m.position.set(pt.x, gy - 0.1, pt.z); m.rotation.y = (pt.x * 13.7 + pt.z) % 6.28; m.scale.setScalar(s);
+      m.castShadow = true; m.receiveShadow = true; this.scene.add(m);
+      this.world.addBoxCentered(V(pt.x, gy + 2, pt.z), V(0.4 * s, 4, 0.4 * s), { surface: 'wood', walkable: false });
+    });
   }
   rocks(points) {
     const mat = pbr('rock', { repeat: [1, 1] });
@@ -472,10 +559,13 @@ export class Props {
   streetLamp(x, z, { on = true, color = 0xffc070 } = {}) {
     const gy = this.world.heightFn(x, z);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.5, 8), pbr('paintedMetal', { color: 0x5a5e58 })); pole.position.set(x, gy + 2.75, z); pole.castShadow = true; this.scene.add(pole);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.25), pbr('metal')); head.position.set(x + 0.3, gy + 5.5, z); this.scene.add(head);
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.18), new THREE.MeshBasicMaterial({ color: on ? 0xffe2b0 : 0x222222 })); glow.rotation.x = Math.PI / 2; glow.position.set(x + 0.3, gy + 5.43, z); this.scene.add(glow);
+    // bracket arm out from the pole top and a cobra-head luminaire (tapered housing, lens underneath)
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 6), pbr('paintedMetal', { color: 0x5a5e58 })); arm.rotation.z = Math.PI / 2 - 0.12; arm.position.set(x + 0.42, gy + 5.55, z); this.scene.add(arm);
+    const hg = new THREE.SphereGeometry(0.3, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); hg.scale(1.5, 0.45, 0.8);
+    const head = new THREE.Mesh(hg, pbr('metal', { color: 0x8a8e90, key: 'lamphead' })); head.position.set(x + 0.95, gy + 5.5, z); head.castShadow = true; this.scene.add(head);
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.2, 14), new THREE.MeshBasicMaterial({ color: on ? 0xffe2b0 : 0x222222 })); glow.scale.set(1.6, 0.8, 1); glow.rotation.x = Math.PI / 2; glow.position.set(x + 0.95, gy + 5.49, z); this.scene.add(glow);
     let light = null;
-    if (on) { light = new THREE.PointLight(color, 9, 20, 2); light.position.set(x + 0.3, gy + 5.2, z); this.scene.add(light); }
+    if (on) { light = new THREE.PointLight(color, 9, 20, 2); light.position.set(x + 0.95, gy + 5.2, z); this.scene.add(light); }
     this.world.addBoxCentered(V(x, gy + 2.75, z), V(0.2, 5.5, 0.2), { surface: 'metal', walkable: false });
     return { light, glow };
   }
