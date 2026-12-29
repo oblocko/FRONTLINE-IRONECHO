@@ -517,8 +517,12 @@ export class Props {
     }
     const mat = new THREE.MeshStandardMaterial({ map: this._grassTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, color: 0x8c8470 });
     const inst = new THREE.InstancedMesh(g, mat, count); const d = new THREE.Object3D(); let k = 0;
+    // clumped like real dry grass poking through snow (patches along hollows), not an even scatter of specks
+    const centers = area.clustered ? Array.from({ length: Math.max(1, Math.round(count / 14)) }, () => [area.minX + Math.random() * (area.maxX - area.minX), area.minZ + Math.random() * (area.maxZ - area.minZ)]) : null;
     for (let i = 0; i < count * 3 && k < count; i++) {
-      const x = area.minX + Math.random() * (area.maxX - area.minX), z = area.minZ + Math.random() * (area.maxZ - area.minZ);
+      let x, z;
+      if (centers) { const [cx, cz] = centers[i % centers.length], a = Math.random() * 6.28, rr = Math.sqrt(-2 * Math.log(Math.random() + 1e-6)) * 1.6; x = cx + Math.cos(a) * rr; z = cz + Math.sin(a) * rr; }
+      else { x = area.minX + Math.random() * (area.maxX - area.minX); z = area.minZ + Math.random() * (area.maxZ - area.minZ); }
       if (area.reject && area.reject(x, z)) continue;
       d.position.set(x, heightFn(x, z) - 0.06, z); d.rotation.y = Math.random() * 3; const s = 0.6 + Math.random() * 0.9; d.scale.set(s, s, s); d.updateMatrix(); inst.setMatrixAt(k++, d.matrix);
     }
@@ -584,6 +588,53 @@ export class Props {
     board.position.y = height; board.castShadow = true; grp.add(board);
     for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, height + h / 2, 6), pbr('metal')); p.position.set(s * w * 0.4, (height + h / 2) / 2, -0.03); grp.add(p); }
     this.scene.add(grp); return grp;
+  }
+
+  // ---------------- furniture ----------------
+  // steel-frame bunk bed: corner posts, side rails, two mattresses with folded olive blankets and pillows, end ladder
+  bunkBed(x, y, z, rotY = 0) {
+    const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY; this.scene.add(grp);
+    const steel = this._bedSteel ||= pbr('paintedMetal', { color: 0x5b6455, key: 'bedsteel' });
+    const mat = this._mattress ||= new THREE.MeshStandardMaterial({ color: 0x8e8a7c, roughness: 0.95 });
+    const blanket = this._blanket ||= pbr('fabric', { color: 0x5a6246, key: 'blanket' });
+    const pillow = this._pillow ||= new THREE.MeshStandardMaterial({ color: 0xd6d4cc, roughness: 0.9 });
+    const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
+    for (const sx of [-0.47, 0.47]) for (const sz of [-1.0, 1.0]) add(new THREE.BoxGeometry(0.04, 1.75, 0.04), steel, sx, 0.875, sz);
+    for (const ly of [0.32, 1.27]) {
+      for (const sx of [-0.47, 0.47]) add(new THREE.BoxGeometry(0.035, 0.06, 2.0), steel, sx, ly, 0);
+      for (const sz of [-1.0, 1.0]) add(new THREE.BoxGeometry(0.94, 0.06, 0.035), steel, 0, ly, sz);
+      add(new THREE.BoxGeometry(0.88, 0.13, 1.92), mat, 0, ly + 0.095, 0);
+      add(new THREE.BoxGeometry(0.86, 0.06, 0.9), blanket, 0, ly + 0.19, 0.45);
+      add(new THREE.BoxGeometry(0.5, 0.09, 0.3), pillow, 0, ly + 0.2, -0.78);
+    }
+    for (const sx of [-0.47, 0.47]) add(new THREE.BoxGeometry(0.035, 0.06, 2.0), steel, sx, 1.62, 0);   // top guard rails
+    for (let ry = 0.6; ry < 1.3; ry += 0.3) add(new THREE.CylinderGeometry(0.012, 0.012, 0.9, 5), steel, 0, ry, 1.0).rotation.z = Math.PI / 2;
+    const q = Math.round(rotY / (Math.PI / 2)) % 2;
+    this.world.addBoxCentered(V(x, y + 0.85, z), q ? V(2.04, 1.7, 0.98) : V(0.98, 1.7, 2.04), { surface: 'metal' });
+    return grp;
+  }
+  // desk / table: top with an apron and four legs
+  desk(x, y, z, w = 1.6, d = 0.8, rotY = 0, color = 0x6a5a48) {
+    const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY; this.scene.add(grp);
+    const wood = pbr('wood', { color, key: 'desk' + color }), steel = this._deskLeg ||= pbr('paintedMetal', { color: 0x4a4e48, key: 'deskleg' });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, d), wood); top.position.y = 0.745; top.castShadow = top.receiveShadow = true; grp.add(top);
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.08, d - 0.1), steel); apron.position.y = 0.69; grp.add(apron);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.73, 0.04), steel); l.position.set(sx * (w / 2 - 0.05), 0.365, sz * (d / 2 - 0.05)); l.castShadow = true; grp.add(l); }
+    const q = Math.round(rotY / (Math.PI / 2)) % 2;
+    this.world.addBoxCentered(V(x, y + 0.38, z), q ? V(d, 0.76, w) : V(w, 0.76, d), { surface: 'wood' });
+    return grp;
+  }
+  // steel wall locker: body, door seam, louvres, handle, name tag
+  locker(x, y, z, rotY = 0) {
+    const grp = new THREE.Group(); grp.position.set(x, y, z); grp.rotation.y = rotY; this.scene.add(grp);
+    const m = this._lockerMat ||= pbr('paintedMetal', { color: 0x56604c, key: 'locker' }), dark = this._lockerDark ||= new THREE.MeshStandardMaterial({ color: 0x1e211c, roughness: 0.7 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.8, 0.45), m); body.position.y = 0.9; body.castShadow = body.receiveShadow = true; grp.add(body);
+    const seam = new THREE.Mesh(new THREE.PlaneGeometry(0.008, 1.7), dark); seam.position.set(0, 0.9, 0.2255); grp.add(seam);
+    for (let i = 0; i < 4; i++) for (const sx of [-0.15, 0.15]) { const lv = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.012), dark); lv.position.set(sx, 1.55 + i * 0.035, 0.2255); grp.add(lv); }
+    for (const sx of [-0.04, 0.04]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.12, 0.02), pbr('metal')); h.position.set(sx, 1.0, 0.235); grp.add(h); }
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.04), new THREE.MeshStandardMaterial({ color: 0xd8d4c0 })); tag.position.set(-0.15, 1.3, 0.2255); grp.add(tag);
+    this.world.addBoxCentered(V(x, y + 0.9, z), V(0.6, 1.8, 0.6), { surface: 'metal' });
+    return grp;
   }
 
   // ---------------- interactable equipment ----------------

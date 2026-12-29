@@ -147,10 +147,15 @@ export class GopSector {
           const d = Math.hypot(x - (ax + dx * tt), z - (az + dz * tt)); if (d > t.w / 2 + 0.4) continue;
           const k = Math.round((z - minZ) / res) * nx + Math.round((x - minX) / res);
           const depth = t.d * (1 - smooth(t.w / 2 - 0.15, t.w / 2 + 0.4, d));
-          const surf = H[k];
+          // floor level from the surface on the centreline (pre-carve), so the floor is level across and smooth along
+          // the trench instead of copying every bump of the slope
           if (!this._trenchBase) this._trenchBase = new Map();
-          if (!this._trenchBase.has(k)) this._trenchBase.set(k, surf);
-          H[k] = Math.min(H[k], this._trenchBase.get(k) - depth);
+          const cxp = ax + dx * tt, czp = az + dz * tt, kc = Math.round((czp - minZ) / res) * nx + Math.round((cxp - minX) / res);
+          if (!this._trenchBase.has(kc)) this._trenchBase.set(kc, H[kc]);
+          if (!this._trenchBase.has(k)) this._trenchBase.set(k, H[k]);
+          const surfC = this._trenchBase.get(kc), surfK = this._trenchBase.get(k);
+          const w = smooth(t.w / 2 - 0.15, t.w / 2 + 0.4, d);
+          H[k] = Math.min(H[k], (surfC * (1 - w) + surfK * w) - depth);
         }
       }
     }
@@ -220,13 +225,15 @@ export class GopSector {
     // snow creeping onto the road edges: a strip of the terrain snow from 1 m inside each edge (transparent) out past the
     // edge (nearly opaque), with the terrain's own UVs so it blends into the field without a seam
     if (!this._edgeMat) { this._edgeMat = pbr('snowground', { repeat: [1, 1], color: 0xc4c9d2 }).clone(); Object.assign(this._edgeMat, { transparent: true, vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); }
+    // distance from the nearest edge of any other road: no snow is laid across a junction
+    const otherRoad = (px, pz) => { let best = 1e9; for (const o of LAYOUT.roads) { if (o === r) continue; const q = o.pts; for (let k = 0; k < q.length - 1; k++) { const [ax, az] = q[k], [bx, bz] = q[k + 1]; const ddx = bx - ax, ddz = bz - az; const t = Math.max(0, Math.min(1, ((px - ax) * ddx + (pz - az) * ddz) / (ddx * ddx + ddz * ddz))); best = Math.min(best, Math.hypot(px - ax - ddx * t, pz - az - ddz * t) - o.w / 2); } } return best; };
     for (const side of [-1, 1]) {
       const ep = [], ec = [], eu = [], ei = []; const inner = r.w / 2 - (r.mat === 'asphalt' ? 1.1 : 0.8), outer = r.w / 2 + 0.1;
       for (let i = 0; i < pts.length; i++) {
         const [x, z] = pts[i]; const [px, pz] = pts[Math.max(0, i - 1)], [qx, qz] = pts[Math.min(pts.length - 1, i + 1)];
         let dx = qx - px, dz = qz - pz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
         const wob = Math.sin(i * 1.7) * 0.25 + Math.sin(i * 0.53) * 0.2;
-        for (const [o, a] of [[inner + wob, 0], [outer, 0.9]]) { const vx = x - dz * o * side, vz = z + dx * o * side; ep.push(vx, hf(vx, vz) + lift + 0.01, vz); ec.push(1, 1, 1, a); eu.push(vx / 7, vz / 7); }
+        for (const [o, a] of [[inner + wob, 0], [outer, 0.9]]) { const vx = x - dz * o * side, vz = z + dx * o * side; ep.push(vx, hf(vx, vz) + lift + 0.01, vz); ec.push(1, 1, 1, a * Math.min(1, Math.max(0, otherRoad(vx, vz) / 2.5))); eu.push(vx / 7, vz / 7); }
         if (i > 0) { const a = (i - 1) * 2; ei.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       }
       const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); eg.setAttribute('color', new THREE.Float32BufferAttribute(ec, 4)); eg.setAttribute('uv', new THREE.Float32BufferAttribute(eu, 2)); eg.setIndex(ei); eg.computeVertexNormals(); if (eg.attributes.normal.getY(0) < 0) { for (let k = 0; k < ei.length; k += 3) [ei[k + 1], ei[k + 2]] = [ei[k + 2], ei[k + 1]]; eg.setIndex(ei); eg.computeVertexNormals(); }
@@ -293,10 +300,27 @@ export class GopSector {
     this.cmd = p.building({ roofSnow: true, x: -14, z: -32, w: 7, d: 6, h: 3, wall: plaster, roof: 'flat', light: { intensity: 4, color: 0xd8ecff }, lit: true, doors: [{ side: 'e', at: 1, width: 1.2 }], windows: [{ side: 's', at: 0, width: 1.4 }] });
     // interior props
     const fl = this.barracks.userData.floorY;
-    for (let i = 0; i < 4; i++) { p.box(V(0.9, 0.5, 2), V(-5 + i * 2.5, fl + 0.25, -26), pbr('fabric', { color: 0x4a5040 }), { surface: 'wood' }); }
-    p.box(V(2, 0.8, 0.9), V(6, fl + 0.4, -21.3), pbr('wood'), { surface: 'wood' });
-    this.cmdRadio = p.radioSet(-15, this.cmd.userData.floorY + 0.8, -34, 0);
-    p.box(V(2.4, 0.78, 1), V(-15, this.cmd.userData.floorY + 0.39, -34), pbr('wood', { color: 0x6a5a48 }), { surface: 'wood' });
+    for (let i = 0; i < 4; i++) p.bunkBed(-5 + i * 2.5, fl, -26);
+    for (const lx of [-3.75, 1.25, 7.0, 7.65]) p.locker(lx, fl, -27.45, 0);   // clear of the beds and the north windows
+    p.desk(6, fl, -21.3, 2, 0.9, 0);
+    this.cmdRadio = p.radioSet(-15, this.cmd.userData.floorY + 0.763, -34, 0);
+    p.desk(-15, this.cmd.userData.floorY, -34, 2.4, 1.0, 0);
+    { const cf = this.cmd.userData.floorY;
+      // folding chair at the desk, filing cabinet, situation map on the west wall
+      const chairM = pbr('paintedMetal', { color: 0x3c403a, key: 'chair' }); const ch = new THREE.Group(); ch.position.set(-15.2, cf, -33.05); ch.rotation.y = Math.PI + 0.2; scene.add(ch);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.4), chairM); seat.position.y = 0.45; ch.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.35, 0.03), chairM); back.position.set(0, 0.72, -0.2); ch.add(back);
+      for (const sx of [-0.19, 0.19]) for (const sz of [-0.18, 0.18]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.45, 0.025), chairM); l.position.set(sx, 0.225, sz); ch.add(l); }
+      p.locker(-16.95, cf, -30.0, Math.PI / 2);
+      const mc = document.createElement('canvas'); mc.width = 512; mc.height = 352; const mg = mc.getContext('2d');
+      mg.fillStyle = '#d9d6c4'; mg.fillRect(0, 0, 512, 352); mg.strokeStyle = '#8a9a7a'; mg.lineWidth = 1;
+      for (let i = 0; i < 26; i++) { mg.beginPath(); for (let x = 0; x <= 512; x += 16) { const y = 20 + i * 13 + Math.sin(x * 0.02 + i) * 12 + Math.sin(x * 0.05 + i * 2) * 5; x ? mg.lineTo(x, y) : mg.moveTo(x, y); } mg.stroke(); }
+      mg.strokeStyle = '#c02020'; mg.lineWidth = 3; mg.setLineDash([10, 6]); mg.beginPath(); mg.moveTo(0, 120); mg.lineTo(512, 108); mg.stroke(); mg.setLineDash([]);
+      mg.strokeStyle = '#2040a0'; mg.lineWidth = 2; for (const [x, y] of [[150, 200], [300, 190], [400, 230]]) { mg.strokeRect(x - 10, y - 8, 20, 16); }
+      mg.fillStyle = '#222'; mg.font = 'bold 18px sans-serif'; mg.fillText('작전 상황도', 16, 336);
+      const mt = new THREE.CanvasTexture(mc); mt.colorSpace = THREE.SRGBColorSpace;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), new THREE.MeshStandardMaterial({ map: mt, roughness: 0.8 })); board.position.set(-17.215, cf + 1.55, -32.6); board.rotation.y = Math.PI / 2; scene.add(board);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.16, 1.66), pbr('wood', { color: 0x4a3a2a })); frame.position.set(-17.235, cf + 1.55, -32.6); scene.add(frame); }
     // generator shed
     this.genShed = p.building({ roofSnow: true, x: 13, z: -33, w: 4, d: 3, h: 2.4, wall: pbr('corrugated', { color: 0x7a8070 }), roof: 'flat', light: { intensity: 1.6, color: 0xffe0b0 }, lit: true, doors: [{ side: 'w', at: 0, width: 1.2 }] });
     this.genPos = V(13, this.hf(13, -33) + 1, -33);
@@ -394,10 +418,10 @@ export class GopSector {
     // earth cover on roof
     const mound = new THREE.Mesh(new THREE.SphereGeometry(4.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), pbr('snowground', { repeat: [1, 1] })); mound.scale.set(0.72, 0.2, 0.56); mound.position.set(77, fy + 2.62, -36);   // earth cover kept within the roof edge (no overhang) mound.castShadow = true; mound.receiveShadow = true; scene.add(mound);
     // interior: table + radio + map board
-    p.box(V(1.8, 0.75, 0.8), V(78.5, fy + 0.37, -34.2), pbr('wood', { color: 0x5e5040 }), { surface: 'wood' });
-    this.opRadio = p.radioSet(78.5, fy + 0.75, -34.2, Math.PI);
+    p.desk(78.5, fy, -34.2, 1.8, 0.8, 0, 0x5e5040);
+    this.opRadio = p.radioSet(78.5, fy + 0.763, -34.2, Math.PI);
     this.opRadio.pos = V(78.5, fy + 1.1, -34.2);
-    p.box(V(0.6, 1.6, 0.4), V(75, fy + 0.8, -37.8), pbr('paintedMetal', { color: 0x4a5540 }), { surface: 'metal' });
+    p.locker(75, fy, -37.95, 0);
     // antenna mast
     { const base = this.hf(81.5, -38.5) - 0.2, top = fy + 9; const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, top - base, 6), pbr('metal')); mast.position.set(81.5, (top + base) / 2, -38.5); scene.add(mast); }
     // fighting positions around OP (along trench 2)
@@ -441,6 +465,18 @@ export class GopSector {
       for (const [x, z] of [[cx - px, cz - pz], [cx + px, cz - pz], [cx - px, cz + pz], [cx + px, cz + pz]]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, top + 0.05, 6), pbr('wood')); post.position.set(x, this.hf(x, z) + (top + 0.05) / 2, z); post.castShadow = true; scene.add(post); }
     }
     p.trenchWalls(L.trenches[0].pts, 2.0, 1.3); p.trenchWalls(L.trenches[1].pts, 2.0, 1.25);
+    // duckboards along the trench floor: slatted walkway on two runners, following the floor
+    { const wood = pbr('wood', { color: 0x7a6a56, key: 'duck' });
+      for (const t of L.trenches) for (let i = 0; i < t.pts.length - 1; i++) {
+        const [ax, az] = t.pts[i], [bx, bz] = t.pts[i + 1], len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bz - az, bx - ax);
+        for (let u = 0.3; u < len - 0.2; u += 1.2) {
+          const x = ax + Math.cos(ang) * (u + 0.5), z = az + Math.sin(ang) * (u + 0.5);
+          const h0 = this.hf(x - Math.cos(ang) * 0.55, z - Math.sin(ang) * 0.55), h1 = this.hf(x + Math.cos(ang) * 0.55, z + Math.sin(ang) * 0.55);
+          const grp = new THREE.Group(); grp.position.set(x, Math.min(this.hf(x, z), (h0 + h1) / 2) - 0.02, z); grp.rotation.order = 'YZX'; grp.rotation.y = -ang; grp.rotation.z = Math.atan2(h1 - h0, 1.1); scene.add(grp);   // laid along the floor slope, runners bedded in
+          for (const sz of [-0.25, 0.25]) { const r = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.07), wood); r.position.set(0, 0.03, sz); grp.add(r); }
+          for (let k = -0.48; k <= 0.49; k += 0.16) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.7), wood); sl.position.set(k, 0.075, 0); sl.receiveShadow = true; grp.add(sl); }
+        }
+      } }
     // OP sign
     p.sign(70, -40.5, 'OP 백두-3', { bg: '#2f4a33', rotY: -Math.PI / 2, w: 1.6, h: 0.6, height: 1.0 });
   }
@@ -544,7 +580,7 @@ export class GopSector {
     const rocks = []; for (let i = 0; i < 90; i++) { const x = rnd(-180, 180), z = rnd(-60, 220); if (!blocked(x, z)) rocks.push({ x, z, r: rnd(0.4, 1.3) }); }
     rocks.push({ x: 66, z: -30, r: 1.2 }, { x: 90.5, z: -26.5, r: 1.0 }, { x: 64, z: -22, r: 1.4 }, { x: 86, z: 20, r: 1.2 }, { x: 70, z: 18, r: 1.1 }, { x: 95, z: 10, r: 1.3 });
     p.rocks(rocks);
-    p.grassTufts(Math.floor(2600 * ({ low: 0.3, medium: 0.6, high: 1 }[settings.data.graphics.effects] ?? 1)), { minX: -150, maxX: 150, minZ: -55, maxZ: 200, reject: (x, z) => nearRoad(x, z) }, this.hf);
+    p.grassTufts(Math.floor(2600 * ({ low: 0.3, medium: 0.6, high: 1 }[settings.data.graphics.effects] ?? 1)), { minX: -150, maxX: 150, minZ: -55, maxZ: 200, clustered: true, reject: (x, z) => nearRoad(x, z) || LAYOUT.flats.some((f) => Math.hypot(x - f.x, z - f.z) < f.r * 0.8) }, this.hf);
   }
 
   // ---------------- dynamic level state ----------------
