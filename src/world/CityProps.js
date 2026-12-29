@@ -72,6 +72,30 @@ const SHOPS = [['365 편의점', '24시간', '#1f6f4a', 0], ['온누리 약국',
   ['황금 족발', '', '#5a2a12', 2], ['다이소마트', '생활용품', '#c8141a', 0], ['연서 정육점', '한우 · 한돈', '#a01a1a', 0], ['연서 커피', 'ESPRESSO BAR', '#1a1a1a', 1]];
 const SHOP_INTERIOR = Object.fromEntries(SHOPS.map((s) => [s[0], s[3]]));
 
+const BUILDING_NAMES = ['연서빌딩', '대성빌딩', '한양프라자', '세종타워', '동아빌딩', '미래빌딩', '삼우빌딩', '연서프라자', '정우빌딩', '태평빌딩'];
+// blue road-name address plate (도로명주소판)
+const addrCache = new Map();
+function addressTex(seed) {
+  const k = seed % 40; if (addrCache.has(k)) return addrCache.get(k);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 124; const g = c.getContext('2d');
+  g.fillStyle = '#1d4f9a'; g.fillRect(0, 0, 256, 124); g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.strokeRect(5, 5, 246, 114);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 40px "SGothicA1", "WenQuanYi Zen Hei", sans-serif'; g.fillText(`연서대로 ${100 + seed * 2}`, 128, 50);
+  g.font = '20px "SGothicA1", "WenQuanYi Zen Hei", sans-serif'; g.fillText(`Yeonseo-daero ${100 + seed * 2}`, 128, 94);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; addrCache.set(k, t); return t;
+}
+// lobby tenant directory (층별 안내): a floor tag and a tenant name per line
+const DIR_NAMES = ['내과의원', '수학학원', '세무회계', '치과', 'PC방', '스터디카페', '한의원', '필라테스', '법무사', '영어학원', '부동산', '노래연습장', '피부과', '태권도', '독서실'];
+function directoryTex(seed, floors) {
+  const c = document.createElement('canvas'); c.width = 200; c.height = 452; const g = c.getContext('2d');
+  g.fillStyle = '#2a2c2e'; g.fillRect(0, 0, 200, 452); g.fillStyle = '#c8a860'; g.fillRect(0, 0, 200, 46);
+  g.fillStyle = '#1a1a1a'; g.textAlign = 'center'; g.font = 'bold 24px "SGothicA1", "WenQuanYi Zen Hei", sans-serif'; g.fillText('층별 안내', 100, 31);
+  const n = Math.min(10, Math.max(3, floors)), rh = 400 / n;
+  for (let f = n; f >= 1; f--) { const y = 46 + (n - f) * rh; g.fillStyle = f % 2 ? '#34373a' : '#2e3134'; g.fillRect(0, y, 200, rh);
+    g.fillStyle = '#c8a860'; g.textAlign = 'left'; g.font = `bold ${Math.min(22, rh * 0.5)}px "SGothicA1", sans-serif`; g.fillText(`${f}F`, 10, y + rh * 0.64);
+    g.fillStyle = '#e8e6e0'; g.font = `${Math.min(20, rh * 0.45)}px "SGothicA1", "WenQuanYi Zen Hei", sans-serif`; g.fillText(f === 1 ? '근린생활시설' : DIR_NAMES[(seed * 3 + f * 7) % DIR_NAMES.length], 58, y + rh * 0.64); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 // green urethane waterproofing as it looks after a few summers: recoated patches in a slightly different green,
 // brushed seams, dirt streaks running to the drains, grime along the parapet; or bare weathered concrete
 const roofCache = new Map();
@@ -152,21 +176,22 @@ export class CityKit {
     }
     // storefront band facing the avenue
     if (shopSide) {
-      const [nx, nz] = shopSide; const len = nx ? d : w; const n = Math.max(1, Math.floor(len / 9));
+      const [nx, nz] = shopSide; const len = nx ? d : w; const lob = korea && len >= 16 ? 2.6 : 0; const n = Math.max(1, Math.floor((len - lob) / 9)), seg = (len - lob) / n;
       for (let i = 0; i < n; i++) {
-        const off = -len / 2 + (i + 0.5) * len / n; const [name, sub, col] = SHOPS[this.shopIdx++ % SHOPS.length];
+        const off = -len / 2 + lob + (i + 0.5) * seg; const [name, sub, col] = SHOPS[this.shopIdx++ % SHOPS.length];
         const cx = x + nx * (w / 2 + 0.02) + (nx ? 0 : off), cz = z + nz * (d / 2 + 0.02) + (nz ? 0 : off);
-        { const it = SHOP_INTERIOR[name] ?? 0; this.shops.push({ cx, cz, nx, nz, sw: len / n - 1.2, name, sub, col: [col, '#ffffff', '#ffffff'], cat: it === 1 ? 'cafe' : it === 2 ? 'restaurant' : 'store' }); }
+        { const it = SHOP_INTERIOR[name] ?? 0, shut = korea && ((this.shopIdx * 7 + seed) % 10) < 3 ? (((this.shopIdx + seed) % 3) !== 0 ? 'full' : 'half') : null;
+          this.shops.push({ cx, cz, nx, nz, sw: seg - 1.2, name, sub, col: [col, '#ffffff', '#ffffff'], cat: it === 1 ? 'cafe' : it === 2 ? 'restaurant' : 'store', shut, idx: this.shopIdx }); }
         if (this.facades) {
           // shop window with the shop behind it, in an aluminium frame on a low stall riser
-          this.facades.shop(cx, 1.8, cz, Math.atan2(nx, nz), len / n - 1.2, 3.0, { lit: 0.3, type: SHOP_INTERIOR[name] ?? 0 });
-          const fr = pbr('metal', { color: 0x6a7074, key: 'shopframe' }), along = nx ? 0 : 1, sw = len / n - 1.2;
+          this.facades.shop(cx, 1.8, cz, Math.atan2(nx, nz), seg - 1.2, 3.0, { lit: 0.3, type: SHOP_INTERIOR[name] ?? 0 });
+          const fr = pbr('metal', { color: 0x6a7074, key: 'shopframe' }), along = nx ? 0 : 1, sw = seg - 1.2;
           for (const [ox, oy, sx, sy] of [[0, 0.27, sw + 0.16, 0.14], [0, 3.33, sw + 0.16, 0.14], [-sw / 2, 1.8, 0.1, 3.2], [sw / 2, 1.8, 0.1, 3.2], [sw / 6, 1.8, 0.06, 3.0]]) {
             const m = new THREE.Mesh(new THREE.BoxGeometry(along ? sx : 0.1, sy, along ? 0.1 : sx), fr);
             m.position.set(cx + (along ? ox : nx * 0.04), oy, cz + (along ? nz * 0.04 : -ox * nx)); this.scene.add(m);
           }
           // roller shutter pulled down over some shops (evacuated street): full or half way, on guide rails
-          if (this.facades.style === 'korea' && ((this.shopIdx * 7 + seed) % 10) < 4) {
+          if (this.facades.style === 'korea' && ((this.shopIdx * 7 + seed) % 10) < 3) {
             const full = ((this.shopIdx + seed) % 3) !== 0, top = 3.3, bot = full ? 0.3 : 1.7, sh = top - bot;
             const shm = pbr('corrugated', { color: 0xb8bcbc, repeat: [sw / 2, sh / 2], key: `shutter${sw.toFixed(1)}|${sh.toFixed(1)}` });
             const plate = new THREE.Mesh(new THREE.BoxGeometry(along ? sw + 0.1 : 0.03, sh, along ? 0.03 : sw + 0.1), shm);
@@ -176,13 +201,13 @@ export class CityKit {
           }
           const riser = new THREE.Mesh(new THREE.BoxGeometry(along ? sw : 0.14, 0.3, along ? 0.14 : sw), pbr('concrete', { color: 0x5a5a58, key: 'riser' })); riser.position.set(cx, 0.15, cz); this.scene.add(riser);
         } else {
-          const glass = new THREE.Mesh(new THREE.PlaneGeometry(len / n - 1.2, 3.0), new THREE.MeshStandardMaterial({ color: 0x1c2328, metalness: 0.6, roughness: 0.1, emissive: 0x0a0a08 }));
+          const glass = new THREE.Mesh(new THREE.PlaneGeometry(seg - 1.2, 3.0), new THREE.MeshStandardMaterial({ color: 0x1c2328, metalness: 0.6, roughness: 0.1, emissive: 0x0a0a08 }));
           glass.position.set(cx, 1.8, cz); glass.rotation.y = Math.atan2(nx, nz); this.scene.add(glass);
         }
         if (this.facades?.style === 'korea') {
           // shop sign by trade: printed box, galvanised plate with raised letters, white acrylic in a frame, gold letters on wood
           const h0 = (seed * 13 + this.shopIdx * 7) % 97, rr = () => ((h0 * 9301 + 49297 + (this._sr = (this._sr || 0) + 1) * 233) % 233280) / 233280;
-          const st = signStyleFor(name, rr), kind = st.kind === 'wall' ? 'channel' : st.kind, swd = len / n - 1;
+          const st = signStyleFor(name, rr), kind = st.kind === 'wall' ? 'channel' : st.kind, swd = seg - 1;
           const sp = { name, sub, font: st.font, kind, ac: col };
           if (kind === 'flex') Object.assign(sp, { bg: col, fg: '#ffffff' });
           else if (kind === 'frame') Object.assign(sp, { bg: '#f7f5ef', fg: col });
@@ -190,9 +215,33 @@ export class CityKit {
           else Object.assign(sp, { bg: rr() < 0.5 ? '#26282a' : '#3a3d40', fg: rr() < 0.5 ? '#ffffff' : col === '#1a1a1a' || col === '#2a2a2a' ? '#e8c46a' : '#ffffff' });
           const sign = tenantSign(sp, swd, 1.05, { lit: true }); sign.position.set(cx + nx * 0.02, 3.9, cz + nz * 0.02); sign.rotation.y = Math.atan2(nx, nz); this.scene.add(sign);
         } else {
-          const sign = new THREE.Mesh(new THREE.BoxGeometry(len / n - 1, 1.1, 0.25), [pbr('metal'), pbr('metal'), pbr('metal'), pbr('metal'), new THREE.MeshStandardMaterial({ map: signTexture(name, sub, col), roughness: 0.6 }), pbr('metal')]);
+          const sign = new THREE.Mesh(new THREE.BoxGeometry(seg - 1, 1.1, 0.25), [pbr('metal'), pbr('metal'), pbr('metal'), pbr('metal'), new THREE.MeshStandardMaterial({ map: signTexture(name, sub, col), roughness: 0.6 }), pbr('metal')]);
           sign.position.set(cx + nx * 0.15, 3.9, cz + nz * 0.15); sign.rotation.y = Math.atan2(nx, nz); sign.castShadow = true; this.scene.add(sign);
         }
+      }
+      // building entrance (narrow lobby at one end): glazed doors in a dark recess, canopy with a downlight,
+      // building name plate, tenant directory, road-name address plate (blue, as on every Korean building)
+      if (lob) {
+        const rot = Math.atan2(nx, nz), ax = nx ? 0 : 1, az = nx ? 1 : 0, o = -len / 2 + lob / 2;
+        const L = (along, y, out) => [x + nx * (w / 2 + out) + ax * along, y, z + nz * (d / 2 + out) + az * along];
+        const put = (geo, mat, along, y, out) => { const m = new THREE.Mesh(geo, mat); m.position.set(...L(along, y, out)); m.rotation.y = rot; this.scene.add(m); return m; };
+        const dk = this._mat('lobbyDark', () => new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.8 })), st = this._mat('lobbySteel', () => new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.3, metalness: 0.85 }));
+        const gl = this._mat('lobbyGlass', () => new THREE.MeshStandardMaterial({ color: 0x9fb0b8, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.28 }));
+        put(new THREE.PlaneGeometry(2.2, 2.75), this._mat('lobbyIn', () => new THREE.MeshStandardMaterial({ color: 0x3a3834, roughness: 0.8, emissive: 0x1a1814 })), o, 1.67, 0.015);
+        for (const e of [-1, 1]) put(new THREE.BoxGeometry(0.1, 2.75, 0.12), st, o + e * 1.1, 1.67, 0.06);
+        put(new THREE.BoxGeometry(2.3, 0.1, 0.12), st, o, 3.0, 0.06); put(new THREE.BoxGeometry(2.3, 0.06, 0.12), st, o, 2.55, 0.06);
+        put(new THREE.PlaneGeometry(2.1, 2.2), gl, o, 1.42, 0.07); put(new THREE.BoxGeometry(0.04, 2.2, 0.06), st, o, 1.42, 0.07);
+        for (const e of [-1, 1]) put(new THREE.CylinderGeometry(0.016, 0.016, 0.9, 6), st, o + e * 0.12, 1.25, 0.12);
+        put(new THREE.BoxGeometry(2.6, 0.12, 1.0), pbr('concrete', { color: 0x8a8a86, key: 'lobbyCanopy' }), o, 3.55, 0.5);
+        put(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 10), this._mat('downlight', () => new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xfff0d0, emissiveIntensity: 0.8 })), o, 3.48, 0.55);
+        put(new THREE.BoxGeometry(2.2, 0.18, 1.0), pbr('concrete', { color: 0x9a9a96, key: 'lobbyStep' }), o, 0.09 + 0.06, 0.5);
+        const bname = BUILDING_NAMES[seed % BUILDING_NAMES.length];
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.32, 0.04), [st, st, st, st, new THREE.MeshStandardMaterial({ map: signTexture(bname, '', '#2a2c2e', '#e8d8a8'), roughness: 0.4, metalness: 0.4 }), st]);
+        plate.position.set(...L(o, 3.8, 0.9)); plate.rotation.y = rot; plate.position.y = 3.8; this.scene.add(plate);
+        const addr = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.02), [dk, dk, dk, dk, new THREE.MeshStandardMaterial({ map: addressTex(seed), roughness: 0.4 }), dk]);
+        addr.position.set(...L(o + (lob / 2 + 0.35), 2.7, 0.012)); addr.rotation.y = rot; this.scene.add(addr);
+        const dir = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.95), new THREE.MeshStandardMaterial({ map: directoryTex(seed, Math.floor(h / 3)), roughness: 0.35, metalness: 0.3, emissive: 0x181818 }));
+        dir.position.set(...L(o + 0.72, 1.55, 0.08)); dir.rotation.y = rot; this.scene.add(dir);
       }
       // awning ledge
       const led = new THREE.Mesh(new THREE.BoxGeometry(nx ? 1.2 : w, 0.25, nx ? d : 1.2), pbr('concrete', { color: 0x777770, key: 'ledge' }));

@@ -161,6 +161,7 @@ export class YeonseoStreet {
     this.signals();
     this.poles(rows);
     this.streetLife();
+    this.shopfronts();
     this.out = this.B.flush({ shadow: [this.mats().conc, this.mats().pole] });
   }
 
@@ -343,6 +344,120 @@ export class YeonseoStreet {
         this.B.add(new THREE.BoxGeometry(0.16, 0.16, 0.08).translate(tx, 6.8, wz - ez * 0.04), M.can);
       }
     }
+  }
+
+  // ---------------------------------------------------------------- shopfronts: doors, window graphics, cube signs, goods out front
+  // All stickers and small printed faces come from one 2048² atlas, so the whole avenue's graphics are one material.
+  shopfronts() {
+    const C = this.C, r = this.rnd, B = this.B, city = this.city, kit = city.kit;
+    const SZ = 2048, cv = document.createElement('canvas'); cv.width = cv.height = SZ; const G = cv.getContext('2d');
+    let ax = 0, ay = 0, rowH = 0; const cache = new Map();
+    const FF = (k, px, w = 'normal') => `${w} ${px}px "S${k}", "SGothicA1", "WenQuanYi Zen Hei", sans-serif`;
+    // draw(g, w, h) into the next free cell; returns its uv rect
+    const cell = (key, w, h, draw) => { if (cache.has(key)) return cache.get(key); if (ax + w > SZ) { ax = 0; ay += rowH + 2; rowH = 0; } if (ay + h > SZ) return cache.get('_full') || null;
+      G.save(); G.translate(ax, ay); G.beginPath(); G.rect(0, 0, w, h); G.clip(); draw(G, w, h); G.restore();
+      const rc = [ax / SZ, 1 - (ay + h) / SZ, (ax + w) / SZ, 1 - ay / SZ]; ax += w + 2; rowH = Math.max(rowH, h); cache.set(key, rc); return rc; };
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const stick = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide });
+    const lit = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.35 });
+    const quad = (w, h, rc) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? rc[2] : rc[0], uv.getY(i) ? rc[3] : rc[1]); return g; };
+    const std = (o) => new THREE.MeshStandardMaterial(o);
+    const M = { steel: std({ color: 0xc0c4c8, metalness: 0.85, roughness: 0.28 }), dark: std({ color: 0x232527, metalness: 0.4, roughness: 0.5 }), mat: std({ color: 0x2a2826, roughness: 0.95 }),
+      chair: std({ color: 0xe8e4d8, roughness: 0.6 }), chairR: std({ color: 0xc23a2a, roughness: 0.6 }), chairB: std({ color: 0x2f5a9a, roughness: 0.6 }), table: std({ color: 0xe0dcd0, roughness: 0.55 }),
+      umbrella: std({ color: 0x2f7a4a, roughness: 0.7, side: THREE.DoubleSide }), crate: std({ color: 0x3a7a3a, roughness: 0.6 }), crate2: std({ color: 0xd8a818, roughness: 0.6 }),
+      lpg: std({ color: 0x9aa0a4, metalness: 0.5, roughness: 0.45 }), pot: std({ color: 0x6a4a32, roughness: 0.8 }), potW: std({ color: 0xe6e2d8, roughness: 0.5 }), leaf: std({ color: 0x3e6a32, roughness: 0.85 }),
+      bucket: std({ color: 0x3a3c40, roughness: 0.6 }), rack: std({ color: 0x8a9094, metalness: 0.6, roughness: 0.4 }) };
+    const flowerCols = [0xd83a5a, 0xf2d24a, 0xf4f0e8, 0xe87a2a, 0xb84ab8].map((c) => std({ color: c, roughness: 0.7 }));
+    const boxCols = [0xc8a878, 0xe8e2d0, 0x4a7ab8, 0xd84a3a].map((c) => std({ color: c, roughness: 0.7 }));
+    const phone = () => `02-${3100 + Math.floor(r() * 800)}-${1000 + Math.floor(r() * 9000)}`;
+    const trade = (n) => /편의점/.test(n) ? 'cvs' : /치킨|분식|국밥|족발/.test(n) ? 'food' : /카페|커피|빵/.test(n) ? 'cafe' : /플라워/.test(n) ? 'flower' : /약국|치과|내과/.test(n) ? 'med'
+      : /폰/.test(n) ? 'phone' : /중개사/.test(n) ? 'realty' : /헤어/.test(n) ? 'salon' : /다이소/.test(n) ? 'mart' : /안경/.test(n) ? 'optic' : /신협/.test(n) ? 'bank' : /정육/.test(n) ? 'meat' : 'other';
+    // window posters by trade: [headline, line 2, colour]
+    const POST = { cvs: [['1+1', '행사 상품', '#d8261c'], ['택배', '접수 · 픽업', '#1d4f9a'], ['도시락', '신상품 출시', '#2a7a3a']], food: [['배달', '전 메뉴 가능', '#c23a2a'], ['오늘의 메뉴', '점심 특선 8,000원', '#2a2a2a'], ['포장 할인', '1,000원 할인', '#d07a1a']],
+      cafe: [['아메리카노', '2,000원', '#4a2e1e'], ['NEW', '딸기 라떼', '#d84a6a'], ['테이크아웃', '할인', '#2a5a3a']], flower: [['꽃다발', '주문 제작', '#b83a6a'], ['화환 배달', '경조사', '#3a6a3a']],
+      med: [['진료 시간', '평일 09:00~18:00', '#1d5f8a'], ['처방 조제', '친절 상담', '#2a8a4a']], phone: [['최신폰', '개통 상담', '#7a2a7a'], ['요금제', '할인 상담', '#1d4f9a'], ['중고폰', '매입', '#d8261c']],
+      salon: [['커트', '15,000원', '#2a2a2a'], ['펌 · 염색', '예약 환영', '#b84a6a']], mart: [['생활용품', '1,000원부터', '#c8141a'], ['대용량', '세일', '#1d4f9a']], optic: [['안경 맞춤', '30분 완성', '#2a4a7a'], ['콘택트렌즈', '상시 할인', '#1d6a8a']],
+      bank: [['365', '자동화 코너', '#1d3f7a'], ['적금 특판', '연 4.0%', '#d8261c']], meat: [['한우', '1등급', '#a01a1a'], ['삼겹살', '특가', '#d84a3a']], realty: [['매매 · 전세', '상담 환영', '#2a2a2a']], other: [['영업 중', 'OPEN', '#2a6a4a']] };
+    const poster = (t, k) => cell(`po|${t}|${k}`, 128, 180, (g, w, h) => { const [a, b, col] = POST[t][k];
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = col; g.fillRect(0, 0, w, 64); g.fillRect(0, h - 14, w, 14);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = FF('BlackHanSans', a.length > 4 ? 22 : 34); g.fillText(a, w / 2, 34);
+      g.fillStyle = col; g.font = FF('DoHyeon', b.length > 8 ? 15 : 20); g.fillText(b, w / 2, 100); g.fillStyle = '#888'; g.fillRect(16, 128, w - 32, 2); g.font = FF('GothicA1', 11); g.fillText('자세한 내용은 매장 문의', w / 2, 146); });
+    const hours = cell('hours', 96, 128, (g, w, h) => { g.fillStyle = 'rgba(255,255,255,0.94)'; g.fillRect(0, 0, w, h); g.fillStyle = '#222'; g.textAlign = 'center'; g.font = FF('BlackHanSans', 18); g.fillText('OPEN', w / 2, 24);
+      g.font = FF('GothicA1', 13); g.fillText('평일 10:00~22:00', w / 2, 50); g.fillText('주말 11:00~21:00', w / 2, 68); g.fillStyle = '#1d4f9a'; g.fillRect(8, 84, w - 16, 18); g.fillStyle = '#fff'; g.font = FF('GothicA1', 11); g.fillText('카드 · 현금 · 간편결제', w / 2, 97);
+      g.fillStyle = '#d8261c'; g.fillRect(8, 106, w - 16, 16); g.fillStyle = '#fff'; g.fillText('CCTV 녹화 중', w / 2, 118); });
+    const pp = (t) => cell(`pp|${t}`, 128, 32, (g, w, h) => { g.fillStyle = 'rgba(250,250,250,0.92)'; g.fillRect(0, 0, w, h); g.fillStyle = '#c8141a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = FF('GothicA1', 18); g.fillText(t, w / 2, h / 2 + 1); });
+    const notice = cell('notice', 96, 128, (g, w, h) => { g.fillStyle = '#f4f2ea'; g.fillRect(0, 0, w, h); g.fillStyle = '#222'; g.textAlign = 'center'; g.font = FF('BlackHanSans', 20); g.fillText('임시 휴업', w / 2, 30);
+      g.font = FF('Gaegu', 13); ['주민 대피 안내에 따라', '당분간 영업을', '중단합니다.', '- 점주 -'].forEach((t, i) => g.fillText(t, w / 2, 56 + i * 17)); g.fillStyle = 'rgba(220,210,150,0.6)'; g.fillRect(30, -4, 36, 12); });
+    const listing = (i) => cell(`ls|${i}`, 64, 80, (g, w, h) => { g.fillStyle = '#fafaf4'; g.fillRect(0, 0, w, h); g.fillStyle = ['#c8141a', '#1d4f9a', '#2a7a3a'][i % 3]; g.fillRect(0, 0, w, 18); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = FF('BlackHanSans', 12); g.fillText(['매매', '전세', '월세'][i % 3], w / 2, 14);
+      g.fillStyle = '#222'; g.font = FF('GothicA1', 9); g.fillText(['아파트 84㎡', '오피스텔', '상가 1층', '빌라 3룸'][i % 4], w / 2, 34); g.font = FF('DoHyeon', 13); g.fillText(`${2 + (i * 7) % 9}억 ${(i * 3) % 10}천`, w / 2, 54); g.fillStyle = '#888'; g.fillRect(8, 64, w - 16, 1); });
+    const band = (sh, cols) => cell(`bd|${sh.name}`, 512, 40, (g, w, h) => { g.fillStyle = cols; g.globalAlpha = 0.92; g.fillRect(0, 0, w, h); g.globalAlpha = 1; g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = FF('DoHyeon', 24); g.fillText(sh.name, 12, h / 2 + 1);
+      g.textAlign = 'right'; g.font = FF('GothicA1', 18); g.fillText(`${sh.sub ? sh.sub + '   ' : ''}☎ ${phone()}`, w - 12, h / 2 + 1); });
+    const cube = (sh, cols) => cell(`cb|${sh.name}`, 96, 96, (g, w, h) => { g.fillStyle = cols; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const t = sh.name.split(' ').pop(); g.font = FF('BlackHanSans', t.length > 3 ? 20 : 28); g.fillText(t, w / 2, h / 2 + 2); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3; g.strokeRect(5, 5, w - 10, h - 10); });
+    const xban = (t, cols) => cell(`xb|${t}`, 96, 280, (g, w, h) => { const [a, b, col] = POST[t][0]; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = col; g.fillRect(0, 0, w, 90); g.fillRect(0, h - 40, w, 40);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = FF('BlackHanSans', a.length > 4 ? 18 : 28); g.fillText(a, w / 2, 56); g.fillStyle = col; g.font = FF('DoHyeon', 16); g.fillText(b, w / 2, 130);
+      g.fillStyle = '#ddd'; g.fillRect(14, 150, w - 28, 80); g.fillStyle = '#999'; g.font = FF('GothicA1', 10); g.fillText('상담 · 문의 환영', w / 2, 248); g.fillStyle = '#fff'; g.fillText('매장 문의', w / 2, h - 16); });
+    const barber = cell('barber', 64, 128, (g, w, h) => { g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h); for (let k = -4; k < 10; k++) { g.fillStyle = k % 2 ? '#d8261c' : '#1d4f9a'; g.beginPath(); g.moveTo(0, k * 24); g.lineTo(w, k * 24 + 30); g.lineTo(w, k * 24 + 40); g.lineTo(0, k * 24 + 10); g.fill(); } });
+
+    // pack by size class first so the shelves stay full: tall prints, posters, then the per-shop bands and cubes
+    const avenue = (kit.shops || []).filter((sh) => Math.abs(sh.cx) >= 14 && Math.abs(sh.cx) <= 18);
+    for (const t of ['med', 'phone', 'optic']) xban(t, '');
+    for (const t of Object.keys(POST)) POST[t].forEach((_, k) => poster(t, k));
+    for (let k = 0; k < 18; k++) listing(k);
+    for (const sh of avenue) band(sh, sh.col[0]);
+    for (const sh of avenue) cube(sh, sh.col[0]);
+    for (const sh of avenue) {
+      const g = new THREE.Group(), sw = sh.sw, t = trade(sh.name), col = sh.col[0], side = (sh.idx % 2) ? 1 : -1, d0 = side * (sw / 2 - 1.15);
+      const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m; };
+      if (sh.shut === 'full') { add(quad(0.3, 0.4, notice), stick, -sw / 4 + r() * 0.6, 1.5, 0.135, (r() - 0.5) * 0.06); }
+      else {
+        // frameless glass double door: patch fittings, centre gap, two stainless pull bars on stand-offs, threshold, mat
+        for (const e of [-1, 0, 1]) add(new THREE.BoxGeometry(e ? 0.06 : 0.02, 2.4, 0.06), M.steel, d0 + e * 0.9, 1.5, 0.04);
+        add(new THREE.BoxGeometry(1.86, 0.06, 0.06), M.steel, d0, 2.73, 0.04);
+        for (const e of [-1, 1]) for (const y of [0.42, 2.62]) add(new THREE.BoxGeometry(0.16, 0.12, 0.04), M.steel, d0 + e * 0.1, y, 0.04);
+        for (const e of [-1, 1]) { add(new THREE.CylinderGeometry(0.016, 0.016, 0.95, 8), M.steel, d0 + e * 0.11, 1.15, 0.1); for (const y of [0.75, 1.55]) add(new THREE.BoxGeometry(0.02, 0.02, 0.07), M.steel, d0 + e * 0.11, y, 0.065); }
+        add(new THREE.BoxGeometry(1.86, 0.02, 0.16), M.steel, d0, 0.31, 0.06);
+        add(new THREE.PlaneGeometry(1.4, 0.7).rotateX(-Math.PI / 2), M.mat, d0, 0.157, 0.5);
+        const low = sh.shut === 'half';
+        add(quad(0.22, 0.055, pp('당기세요')), stick, d0 - 0.4, 1.35, 0.032); add(quad(0.22, 0.055, pp('미세요')), stick, d0 + 0.4, 1.35, 0.032);
+        add(quad(0.26, 0.35, hours), stick, d0 - side * 1.2, low ? 1.2 : 1.45, 0.032);
+        // posters on the fixed glass
+        const nP = t === 'realty' ? 0 : 1 + Math.floor(r() * 3);
+        for (let k = 0; k < nP; k++) { add(quad(0.5, 0.7, poster(t, k % POST[t].length)), stick, side < 0 ? sw / 2 - 0.45 - k * 0.68 : -sw / 2 + 0.45 + k * 0.68, low ? 1.0 : 1.4, 0.032); }
+        if (t === 'realty') for (let k = 0; k < 18; k++) add(quad(0.21, 0.27, listing(k)), stick, (side < 0 ? 1 : -1) * (sw / 2 - 0.3 - (k % 6) * 0.25), (low ? 1.45 : 2.05) - Math.floor(k / 6) * 0.31, 0.032);
+        if (!low) add(quad(Math.min(sw - 2.4, 4.2), 0.3, band(sh, col)), stick, -side * (sw / 2 - 0.2 - Math.min(sw - 2.4, 4.2) / 2), 2.98, 0.032);
+        // small lit cube sign projecting at the shop edge (돌출 간판)
+        const ce = -side * (sw / 2 + 0.25), cs = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.6), [lit, lit, M.dark, M.dark, M.dark, M.dark]);
+        const c2 = cube(sh, col); const cg = cs.geometry, uv = cg.attributes.uv; for (let i = 0; i < 8; i++) uv.setXY(i, uv.getX(i) ? c2[2] : c2[0], uv.getY(i) ? c2[3] : c2[1]);
+        cs.position.set(ce, 2.95, 0.62); g.add(cs); add(new THREE.BoxGeometry(0.04, 0.04, 0.34), M.dark, ce, 3.15, 0.17); add(new THREE.BoxGeometry(0.04, 0.04, 0.34), M.dark, ce, 2.75, 0.17);
+        if (t === 'salon') { add(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 14), stick, ce, 2.0, 0.3); const cyl = g.children[g.children.length - 1]; const u2 = cyl.geometry.attributes.uv; for (let i = 0; i < u2.count; i++) u2.setXY(i, barber[0] + u2.getX(i) * (barber[2] - barber[0]), barber[1] + u2.getY(i) * (barber[3] - barber[1]));
+          for (const y of [1.6, 2.4]) add(new THREE.SphereGeometry(0.13, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.steel, ce, y, 0.3, 0).rotation.x = y < 2 ? Math.PI : 0; add(new THREE.BoxGeometry(0.04, 0.04, 0.3), M.dark, ce, 2.0, 0.15); }
+        // goods and furniture on the pavement by trade
+        if (t === 'cvs') { const tx = -side * (sw / 2 - 1.6);
+          add(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 16), M.table, tx, 0.88, 1.7); add(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), M.table, tx, 0.52, 1.7); add(new THREE.CylinderGeometry(0.25, 0.28, 0.02, 12), M.table, tx, 0.165, 1.7);
+          add(new THREE.CylinderGeometry(0.025, 0.025, 2.3, 6), M.steel, tx, 1.3, 1.7); add(new THREE.ConeGeometry(1.15, 0.45, 8, 1, true), M.umbrella, tx, 2.35, 1.7);
+          for (const [dx, dz] of [[-0.62, 0], [0.62, 0], [0, 0.62]]) { const ch = new THREE.Group(); ch.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.4).translate(0, 0.45, 0), M.chair), new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.38, 0.04).translate(0, 0.66, -0.19), M.chair));
+            for (const [lx, lz] of [[-0.17, -0.17], [0.17, -0.17], [0.17, 0.17], [-0.17, 0.17]]) ch.add(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03).translate(lx, 0.29, lz), M.chair));
+            ch.position.set(tx + dx, 0.1525, 1.7 + dz); ch.rotation.y = Math.atan2(-dx, -dz) + (r() - 0.5) * 0.5; g.add(ch); }
+          for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(0.45, 0.28, 0.33), k % 2 ? M.crate2 : M.crate, d0 + side * 1.3, 0.3 + k * 0.29, 0.35, (r() - 0.5) * 0.2); }
+        if (t === 'food') { const lx = -side * (sw / 2 - 0.35);
+          for (const dz of [0.3, 0.72]) add(new THREE.CylinderGeometry(0.17, 0.17, 1.15, 12), M.lpg, lx, 0.73, dz);
+          for (let k = 0; k < 6; k++) { const ch = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.38), k % 2 ? M.chairR : M.chairR); ch.position.set(d0 + side * 1.25, 0.2 + k * 0.07, 0.4); g.add(ch); }
+          for (const [lx2, lz] of [[-0.16, -0.16], [0.16, -0.16], [0.16, 0.16], [-0.16, 0.16]]) add(new THREE.BoxGeometry(0.03, 0.42, 0.03), M.chairR, d0 + side * 1.25 + lx2, 0.36, 0.4 + lz); }
+        if (t === 'cafe') for (const e of [-1, 1]) { const px = d0 + e * 1.25; add(new THREE.CylinderGeometry(0.24, 0.19, 0.5, 12), M.potW, px, 0.4, 0.35); add(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 6), M.pot, px, 1.0, 0.35); add(new THREE.IcosahedronGeometry(0.38, 1), M.leaf, px, 1.55, 0.35); }
+        if (t === 'flower') for (let k = 0; k < 8; k++) { const bx = -side * (sw / 2 - 0.4 - (k % 4) * 0.42), bz = 0.35 + Math.floor(k / 4) * 0.42, hh = Math.floor(k / 4) ? 0.32 : 0.45;
+          add(new THREE.CylinderGeometry(0.17, 0.14, hh, 10), M.bucket, bx, 0.1525 + hh / 2, bz); for (let f = 0; f < 5; f++) add(new THREE.IcosahedronGeometry(0.07, 0), flowerCols[(k + f) % 5], bx + (r() - 0.5) * 0.18, 0.1525 + hh + 0.12 + r() * 0.15, bz + (r() - 0.5) * 0.18);
+          add(new THREE.IcosahedronGeometry(0.13, 0), M.leaf, bx, 0.1525 + hh + 0.06, bz); }
+        if (t === 'mart') { const rx = -side * (sw / 2 - 0.9); add(new THREE.BoxGeometry(1.4, 1.3, 0.05), M.rack, rx, 0.82, 0.2); for (const y of [0.45, 0.85, 1.25]) { add(new THREE.BoxGeometry(1.4, 0.03, 0.45), M.rack, rx, y, 0.42); for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.28, 0.22, 0.3), boxCols[(k + Math.round(y * 10)) % 4], rx - 0.5 + k * 0.33, y + 0.125, 0.42); } }
+        if (t === 'med' || t === 'phone' || t === 'optic') { const bx = -side * (sw / 2 - 0.7), fr = new THREE.Group();
+          fr.add(new THREE.Mesh(quad(0.6, 1.75, xban(t, sh.name)), stick)); fr.children[0].position.set(0, 1.08, 0.012); fr.children[0].material = stick;
+          for (const e of [-1, 1]) fr.add(new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 2.0, 5).rotateZ(e * 0.33).translate(0, 1.07, -0.02), M.dark));
+          fr.add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 5).rotateX(Math.PI / 2 - 0.35).translate(0, 0.62, -0.2), M.dark));
+          fr.position.set(bx, 0.1525, 0.9); fr.rotation.y = (r() - 0.5) * 0.6; g.add(fr); }
+      }
+      g.position.set(sh.cx, 0, sh.cz); g.rotation.y = Math.atan2(sh.nx, sh.nz); B.addObject(g);
+    }
+    tex.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------- street life: what a lived-in Korean avenue has at eye level
