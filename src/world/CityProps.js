@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { pbr } from '../render/TextureFactory.js';
 import { tenantSign, signStyleFor } from './korea/Signs.js';
+import { furnishShop, shopTrade, SHOP_ROOM_DEPTH } from './korea/ShopInterior.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -132,7 +133,7 @@ export class CityKit {
     const wallMat = (len, hh) => { const [tk, size, tint] = KOREA_WALLS[(kind + seed) % KOREA_WALLS.length];
       return pbr(tk, { repeat: [len / size, hh / size], color: tint, key: `kw${tk}|${len.toFixed(1)}|${hh.toFixed(1)}` }); };
     const curtain = korea && fplan?.some((sg) => sg.style === 'korCurtain');
-    const face = (len, n) => (has(...n) ? (curtain ? pbr('metal', { color: 0x3c4248, key: 'curtainPanel' }) : korea ? wallMat(len, h) : mk(len / 12, h / 12, plain)) : mk(len / 12, h / 12, tex));
+    const face = (len, n, hh = h) => (has(...n) ? (curtain ? pbr('metal', { color: 0x3c4248, key: 'curtainPanel' }) : korea ? wallMat(len, hh) : mk(len / 12, hh / 12, plain)) : mk(len / 12, hh / 12, tex));
     const roofKorea = korea && rooftop ? roofCoat(rooftop.green, seed) : roof;
     const mats = [face(d, [1, 0]), face(d, [-1, 0]), roofKorea, roof, face(w, [0, 1]), face(w, [0, -1])];
     const floors = Math.floor(h / 3);
@@ -151,7 +152,16 @@ export class CityKit {
       }
       if (sBay >= 0) this.stairWindow(x + nx * w / 2, z + nz * d / 2, nx, nz, len, sBay, Math.max(2, f.startFloor ?? 2), floors);
     }
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); b.position.set(x, h / 2, z); b.castShadow = true; b.receiveShadow = true; this.scene.add(b);
+    // Korean avenue blocks: the ground floor is opened up into real shop rooms (SHOP_ROOM_DEPTH deep) behind
+    // clear glass, so the block is built as an upper part over the full footprint and a lower part set back
+    const open = korea && rooftop && shopSide, GH = 3.4, RD = SHOP_ROOM_DEPTH;
+    let b;
+    if (open) {
+      const [sx, sz] = shopSide, mU = mats.map((m, i) => (i === 2 || i === 3 ? m : face(i < 2 ? d : w, [[1, 0], [-1, 0], 0, 0, [0, 1], [0, -1]][i], h - GH)));
+      b = new THREE.Mesh(new THREE.BoxGeometry(w, h - GH, d), mU); b.position.set(x, GH + (h - GH) / 2, z); b.castShadow = true; b.receiveShadow = true; this.scene.add(b);
+      const lw = sx ? w - RD : w, ld = sz ? d - RD : d, mL = mats.map((m, i) => (i === 2 || i === 3 ? m : face(i < 2 ? ld : lw, [[1, 0], [-1, 0], 0, 0, [0, 1], [0, -1]][i], GH)));
+      const lo = new THREE.Mesh(new THREE.BoxGeometry(lw, GH, ld), mL); lo.position.set(x - sx * RD / 2, GH / 2, z - sz * RD / 2); lo.castShadow = true; lo.receiveShadow = true; this.scene.add(lo);
+    } else { b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); b.position.set(x, h / 2, z); b.castShadow = true; b.receiveShadow = true; this.scene.add(b); }
     this.world.addBoxCentered(V(x, h / 2, z), V(w, h, d), { surface: 'concrete', cover: true, walkable: false });
     if (korea && rooftop) this.koreanRoof({ x, z, w, d, h, seed, shopSide, ...rooftop });
     else {
@@ -176,7 +186,7 @@ export class CityKit {
     }
     // storefront band facing the avenue
     if (shopSide) {
-      const [nx, nz] = shopSide; const len = nx ? d : w; const lob = korea && len >= 16 ? 2.6 : 0; const n = Math.max(1, Math.floor((len - lob) / 9)), seg = (len - lob) / n;
+      const [nx, nz] = shopSide; const len = nx ? d : w; const lob = korea && len >= 16 ? 2.6 : 0; const rooms = []; const n = Math.max(1, Math.floor((len - lob) / 9)), seg = (len - lob) / n;
       for (let i = 0; i < n; i++) {
         const off = -len / 2 + lob + (i + 0.5) * seg; const [name, sub, col] = SHOPS[this.shopIdx++ % SHOPS.length];
         const cx = x + nx * (w / 2 + 0.02) + (nx ? 0 : off), cz = z + nz * (d / 2 + 0.02) + (nz ? 0 : off);
@@ -184,7 +194,12 @@ export class CityKit {
           this.shops.push({ cx, cz, nx, nz, sw: seg - 1.2, name, sub, col: [col, '#ffffff', '#ffffff'], cat: it === 1 ? 'cafe' : it === 2 ? 'restaurant' : 'store', shut, idx: this.shopIdx }); }
         if (this.facades) {
           // shop window with the shop behind it, in an aluminium frame on a low stall riser
-          this.facades.shop(cx, 1.8, cz, Math.atan2(nx, nz), seg - 1.2, 3.0, { lit: 0.3, type: SHOP_INTERIOR[name] ?? 0 });
+          if (open) {
+            const glass = this._mat('shopGlassReal', () => new THREE.MeshStandardMaterial({ color: 0xb0c0c8, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false, envMapIntensity: 1.6 }));
+            const gp = new THREE.Mesh(new THREE.PlaneGeometry(seg - 1.2, 3.0), glass); gp.position.set(cx, 1.8, cz); gp.rotation.y = Math.atan2(nx, nz); gp.renderOrder = 2; this.scene.add(gp);
+            const shutS = ((this.shopIdx * 7 + seed) % 10) < 3 ? (((this.shopIdx + seed) % 3) !== 0 ? 'full' : 'half') : null;
+            rooms.push({ off, sw: seg - 1.2, trade: shopTrade(name), door: (this.shopIdx % 2 ? 1 : -1) * ((seg - 1.2) / 2 - 1.15), shut: shutS });
+          } else this.facades.shop(cx, 1.8, cz, Math.atan2(nx, nz), seg - 1.2, 3.0, { lit: 0.3, type: SHOP_INTERIOR[name] ?? 0 });
           const fr = pbr('metal', { color: 0x6a7074, key: 'shopframe' }), along = nx ? 0 : 1, sw = seg - 1.2;
           for (const [ox, oy, sx, sy] of [[0, 0.27, sw + 0.16, 0.14], [0, 3.33, sw + 0.16, 0.14], [-sw / 2, 1.8, 0.1, 3.2], [sw / 2, 1.8, 0.1, 3.2], [sw / 6, 1.8, 0.06, 3.0]]) {
             const m = new THREE.Mesh(new THREE.BoxGeometry(along ? sx : 0.1, sy, along ? 0.1 : sx), fr);
@@ -218,6 +233,18 @@ export class CityKit {
           const sign = new THREE.Mesh(new THREE.BoxGeometry(seg - 1, 1.1, 0.25), [pbr('metal'), pbr('metal'), pbr('metal'), pbr('metal'), new THREE.MeshStandardMaterial({ map: signTexture(name, sub, col), roughness: 0.6 }), pbr('metal')]);
           sign.position.set(cx + nx * 0.15, 3.9, cz + nz * 0.15); sign.rotation.y = Math.atan2(nx, nz); sign.castShadow = true; this.scene.add(sign);
         }
+      }
+      // the rooms, and the piers / lobby block filling the set-back between them
+      if (open && rooms.length) {
+        const rot = Math.atan2(nx, nz), ux = Math.cos(rot), uz = -Math.sin(rot), ax = nx ? 0 : 1, az = nx ? 1 : 0, su = ax * ux + az * uz;
+        const fx0 = x + nx * w / 2, fz0 = z + nz * d / 2;
+        for (const rm of rooms) furnishShop(this, { ox: fx0 + ax * rm.off, oz: fz0 + az * rm.off, rot, W: rm.sw, D: RD, trade: rm.trade, door: rm.door, shut: rm.shut });
+        const edges = [-len / 2]; for (const rm of rooms) edges.push(rm.off - rm.sw / 2, rm.off + rm.sw / 2); edges.push(len / 2);
+        const [tk, size, tint] = KOREA_WALLS[(kind + seed) % KOREA_WALLS.length];
+        for (let k = 0; k < edges.length; k += 2) { const a = edges[k], c = edges[k + 1], pw = c - a; if (pw < 0.05) continue;
+          const pm = pbr(tk, { repeat: [pw / size, GH / size], color: tint, key: `pier${tk}|${pw.toFixed(2)}` });
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(nx ? RD : pw, GH, nx ? pw : RD), pm); pier.position.set(fx0 - nx * RD / 2 + ax * (a + c) / 2, GH / 2, fz0 - nz * RD / 2 + az * (a + c) / 2); pier.castShadow = true; pier.receiveShadow = true; this.scene.add(pier); }
+        void su;
       }
       // building entrance (narrow lobby at one end): glazed doors in a dark recess, canopy with a downlight,
       // building name plate, tenant directory, road-name address plate (blue, as on every Korean building)
@@ -254,6 +281,9 @@ export class CityKit {
   _mat(k, f) { this._mc ||= new Map(); if (!this._mc.has(k)) this._mc.set(k, f()); return this._mc.get(k); }
   _add(geo, mat, x, y, z, ry = 0, rx = 0) {
     if (rx) geo.rotateX(rx); if (ry) geo.rotateY(ry); geo.translate(x, y, z);
+    if (Array.isArray(mat)) { const idx = geo.index.array;
+      for (const gr of geo.groups) { const sub = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) sub.setAttribute(k, a); sub.setIndex(Array.from(idx.slice(gr.start, gr.start + gr.count))); this._add(sub, mat[gr.materialIndex], 0, 0, 0); }
+      return; }
     if (this.batchRoofs) { this._rb ||= new Map(); if (!this._rb.has(mat)) this._rb.set(mat, []); this._rb.get(mat).push(geo); }
     else { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; this.scene.add(m); }
   }
