@@ -61,7 +61,7 @@ export class YeonseoCity {
     const g = this.game, scene = g.renderer.scene, C = CITY, k = this.kit;
     const big = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), pbr('concrete', { repeat: [300, 300], color: 0x8e8c86, key: 'pavement' }));
     big.rotation.x = -Math.PI / 2; big.position.y = -0.01; big.receiveShadow = true; scene.add(big);
-    const road = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), pbr('asphalt', { repeat: [(x1 - x0) / 6, (z1 - z0) / 6], color: 0x7c7c7c, key: `road${x0}${z0}` }));
+    const road = (x0, x1, z0, z1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), pbr('asphaltCity', { repeat: [(x1 - x0) / 4, (z1 - z0) / 4], color: 0x8a8a8a, key: `road${x0}${z0}` }));
       m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.005, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m); };
     road(-C.avenueHalf, C.avenueHalf, C.bounds.minZ, C.bounds.maxZ);
     for (const z of C.cross) road(-56, 56, z - 7, z + 7);
@@ -158,24 +158,41 @@ export class YeonseoCity {
   // ---------------- station interior (separate enclosed area) ----------------
   buildStation() {
     const g = this.game, p = g.props, scene = g.renderer.scene, w = g.world, S = CITY.station;
-    const conc = pbr('concrete', { color: 0xb0aea6, key: 'stn' }); const tile = pbr('concrete', { color: 0xd8d6cc, key: 'stnfloor' });
+    const conc = pbr('concrete', { color: 0xb0aea6, key: 'stn' }); const tile = pbr('tileFloor', { color: 0xc8c6c0, repeat: [0.85, 0.85], key: 'stnfloor' });
+    const wallT = pbr('tileWall', { color: 0xe4e2da, repeat: [2, 2], key: 'stnwall' }), pillarT = wallT;
     const H = 5;
     const box = (sx, sy, sz, x, y, z, mat, opts = {}) => p.box(V(sx, sy, sz), V(x, y, z), mat, opts);
     // floor (concourse + platform), ceiling, outer walls
     box(S.pit[0] - S.x0, 0.2, S.z1 - S.z0, (S.x0 + S.pit[0]) / 2, -0.1, 0, tile, { collide: false });
     const pitFloor = new THREE.Mesh(new THREE.PlaneGeometry(S.pit[1] - S.pit[0], S.z1 - S.z0), pbr('dirt', { color: 0x5a554e, key: 'ballast' })); pitFloor.rotation.x = -Math.PI / 2; pitFloor.position.set((S.pit[0] + S.pit[1]) / 2, -1.29, 0); scene.add(pitFloor);
-    box(S.x1 - S.x0, 0.4, S.z1 - S.z0, (S.x0 + S.x1) / 2, H + 0.2, 0, conc, { walkable: false });
-    box(0.5, H, S.z1 - S.z0, S.x0, H / 2, 0, conc); box(0.5, H, S.z1 - S.z0, S.x1, H / 2, 0, conc);
-    box(S.x1 - S.x0, H, 0.5, (S.x0 + S.x1) / 2, H / 2, S.z0, conc); box(S.x1 - S.x0, H, 0.5, (S.x0 + S.x1) / 2, H / 2, S.z1, conc);
+    box(S.x1 - S.x0, 0.4, S.z1 - S.z0, (S.x0 + S.x1) / 2, H + 0.2, 0, pbr('concrete', { color: 0x8e8c86, key: 'stnceil' }), { walkable: false });
+    // ceiling: rows of fluorescent fittings (dead in the blackout) and cable trays along the concourse
+    { const pts = []; for (let x = 304; x < S.pit[0] - 2; x += 4.5) for (let z = S.z0 + 3; z < S.z1 - 2; z += 5) if (Math.abs(x - 334) > 1) pts.push([x, z]);
+      const fit = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.08, 1.25), new THREE.MeshStandardMaterial({ color: 0xd8dad6, roughness: 0.4, emissive: 0x15181a }), pts.length);
+      pts.forEach(([x, z], i) => fit.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, H - 0.04, z))); scene.add(fit);
+      for (const tz of [-12, 12]) p.box(V(S.pit[0] - S.x0 - 2, 0.08, 0.4), V((S.x0 + S.pit[0]) / 2, H - 0.35, tz), pbr('metal', { color: 0x7a7e80, key: 'tray' }), { collide: false });
+      for (let x = 304; x < S.pit[0] - 2; x += 3) for (const tz of [-12, 12]) for (const dz of [-0.2, 0.2]) p.box(V(0.02, 0.31, 0.02), V(x, H - 0.155, tz + dz), pbr('metal', { color: 0x7a7e80, key: 'tray' }), { collide: false, cast: false }); }
+    box(0.5, H, S.z1 - S.z0, S.x0, H / 2, 0, wallT); box(0.5, H, S.z1 - S.z0, S.x1, H / 2, 0, wallT);
+    box(S.x1 - S.x0, H, 0.5, (S.x0 + S.x1) / 2, H / 2, S.z0, wallT); box(S.x1 - S.x0, H, 0.5, (S.x0 + S.x1) / 2, H / 2, S.z1, wallT);
     // concourse / platform divider wall with three openings
     const dx = 334;
-    for (const [z0, z1] of [[S.z0, -26], [-20, -3], [3, 20], [26, S.z1]]) box(0.4, H, z1 - z0, dx, H / 2, (z0 + z1) / 2, tile);
-    // ticket gates row
-    for (let z = -16; z <= 16; z += 2) box(0.3, 1.0, 0.9, 322, 0.5, z, pbr('metal', { color: 0x8a9096, key: 'gate' }), { surface: 'metal' });
+    for (const [z0, z1] of [[S.z0, -26], [-20, -3], [3, 20], [26, S.z1]]) box(0.4, H, z1 - z0, dx, H / 2, (z0 + z1) / 2, wallT);
+    // ticket gates: stainless cabinets along the walking direction, a reader and status lamp on each top, glass flaps
+    // standing open (power is out) between them
+    { const steel = new THREE.MeshStandardMaterial({ color: 0xb9bdc0, metalness: 0.85, roughness: 0.32 }), top = new THREE.MeshStandardMaterial({ color: 0x2a2d30, metalness: 0.3, roughness: 0.4 });
+      const flap = new THREE.MeshStandardMaterial({ color: 0xa8b8bc, transparent: true, opacity: 0.35, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide });
+      const lamp = new THREE.MeshStandardMaterial({ color: 0x401010, emissive: 0xff2a1a, emissiveIntensity: 0.9 });
+      for (let z = -16; z <= 16; z += 2) {
+        box(1.5, 1.0, 0.26, 322, 0.5, z, steel, { surface: 'metal' });
+        p.box(V(1.46, 0.03, 0.22), V(322, 1.015, z), top, { collide: false });
+        p.box(V(0.16, 0.012, 0.12), V(321.45, 1.035, z), new THREE.MeshStandardMaterial({ color: 0x1b5a3a, emissive: 0x0c3020, roughness: 0.3 }), { collide: false });
+        p.box(V(0.05, 0.04, 0.08), V(322.68, 1.05, z), lamp, { collide: false });
+        if (z < 16) for (const dz of [0.33, 1.67]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.55), flap); f.position.set(322.2, 0.8, z + dz); f.rotation.y = 0; scene.add(f); }
+      } }
     // security shutter blocking the platform opening at z=0 (raised by the player)
     this.shutter = box(0.15, H, 6, dx + 0.1, H / 2, 0, pbr('corrugated', { color: 0x8a8c88, key: 'shutter' }), { surface: 'metal' }); this.shutter.userData.dynamic = true;
     // pillars on the platform
-    for (let z = -36; z <= 36; z += 12) box(0.8, H, 0.8, 348, H / 2, z, conc);
+    for (let z = -36; z <= 36; z += 12) box(0.8, H, 0.8, 348, H / 2, z, pillarT);
     // platform edge strip
     const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.6, S.z1 - S.z0), new THREE.MeshStandardMaterial({ color: 0xc8a020, roughness: 0.8 })); edge.rotation.x = -Math.PI / 2; edge.position.set(S.pit[0] - 0.4, 0.011, 0); scene.add(edge);
     // platform screen doors (glass) along the edge
@@ -230,16 +247,23 @@ export class YeonseoCity {
       for (const s of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.0, 0.3), conc); rail.position.set(0, 1.1, s * 5.85); span.add(rail); }
       this.overpass.spans.push(span);
     }
-    for (const x of [-14.5, 14.5]) for (const dz of [-4, 4]) g.props.box(V(1.4, 7, 1.4), V(x, 3.5, z + dz), conc, { surface: 'concrete' });
-    for (const x of [-40, 40]) g.props.box(V(2, 7, 8), V(x, 3.5, z), conc, { surface: 'concrete' });
+    // box girders under each deck (they hang 0.9 m below it and travel with a span when it drops)
+    for (const span of this.overpass.spans) { const len = span.children[0].geometry.parameters.width;
+      for (const gz of [-3.6, 0, 3.6]) { const gd = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 1.6), conc); gd.position.set(0, -1.05, gz); gd.castShadow = true; gd.receiveShadow = true; span.add(gd); }
+      const drip = new THREE.Mesh(new THREE.BoxGeometry(len, 0.25, 0.25), conc); for (const s of [-1, 1]) { const d = drip.clone(); d.position.set(0, -0.5, s * 5.9); span.add(d); } }
+    // piers: round columns carrying a cross-head beam that the girders sit on
+    const colG = new THREE.CylinderGeometry(0.75, 0.75, 6.1, 20);
+    for (const x of [-14.5, 14.5]) { for (const dz of [-4, 4]) { const c = new THREE.Mesh(colG, conc); c.position.set(x, 3.05, z + dz); c.castShadow = c.receiveShadow = true; scene.add(c); g.world.addBoxCentered(V(x, 3.05, z + dz), V(1.4, 6.1, 1.4), { surface: 'concrete' }); }
+      g.props.box(V(1.8, 0.9, 12.4), V(x, 6.55, z), conc, { surface: 'concrete', collide: false }); }
+    for (const x of [-40, 40]) g.props.box(V(2, 6.1, 8), V(x, 3.05, z), conc, { surface: 'concrete' });
   }
   collapseOverpass() {
     const g = this.game, o = this.overpass; if (o.down) return; o.down = true;
     const mid = o.spans[1]; let v = 0, rot = 0;
     for (const x of [-9, 9]) g.combat.explode(V(x, 7, o.z), { radius: 4, damage: 60, scale: 1.4, playerSafe: true });
     g.mission.every((dt) => {
-      v += 15 * dt; mid.position.y = Math.max(0.9, mid.position.y - v * dt); rot = Math.min(0.22, rot + dt * 0.3); mid.rotation.z = rot;
-      if (mid.position.y <= 0.9) {
+      v += 15 * dt; mid.position.y = Math.max(2.0, mid.position.y - v * dt); rot = Math.min(0.22, rot + dt * 0.3); mid.rotation.z = rot;
+      if (mid.position.y <= 2.0) {
         g.effects.explosion(V(0, 0.5, o.z), 1.6); g.audio.explosion(V(0, 1, o.z), 1.4); g.player.addShake(0.45);
         { const W = wreck(g); for (const x of [-8, 0, 8]) W.chunks(V(x, 1.5, o.z), { count: 20, size: 0.55, speed: 7, up: 5, mat: 'concrete' }); W.dustPuff(V(0, 0.8, o.z), 4); for (const x of [-9.5, 9.5]) { W.rebar(V(x, 7, o.z), V(-Math.sign(x), 0, 0).applyAxisAngle(V(0, 1, 0), 0), { width: 10, n: 9, len: 1.2 }); W.dustFall(V(x, 6.6, o.z), { width: 10, dur: 10, side: V(0, 0, 1) }); } }
         g.world.addBoxCentered(V(0, 1.5, o.z), V(20, 3, 12), { surface: 'concrete', cover: true });

@@ -40,24 +40,53 @@ function mats() {
   M.broken = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 1 });
   M.black = new THREE.MeshStandardMaterial({ color: 0x141516, roughness: 0.85 });
   M.trim = new THREE.MeshStandardMaterial({ color: 0x232527, roughness: 0.5, metalness: 0.3 });
-  M.tyre = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.95 });
-  M.rim = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.35, metalness: 0.9 });
+  M.tyre = new THREE.MeshStandardMaterial({ color: 0x1e1e20, roughness: 0.88 });
+  M.rim = new THREE.MeshStandardMaterial({ color: 0x8e9296, roughness: 0.4, metalness: 0.85 });
   M.head = new THREE.MeshStandardMaterial({ color: 0xe8eef0, roughness: 0.1, metalness: 0.5, emissive: 0x111111 });
   M.tail = new THREE.MeshStandardMaterial({ color: 0x8a0c0c, roughness: 0.25, emissive: 0x200000 });
   M.amber = new THREE.MeshStandardMaterial({ color: 0xd88a10, roughness: 0.3 });
-  M.burnt = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 1, metalness: 0.2 });
+  M.burnt = grime(new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1, metalness: 0.2 }), 1.2, 0x5a3420);
   M.burntRim = new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 1 });
   M.plate = new THREE.MeshStandardMaterial({ map: plateTex(), roughness: 0.5 });
   M.bed = new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.6, metalness: 0.5 });
   M.taxiSign = new THREE.MeshStandardMaterial({ map: taxiTex(), roughness: 0.4, emissive: 0x222222 });
   return M;
 }
+// car paint: clear-coated metallic base; road grime builds up low on the body and dust settles on the
+// up-facing panels (object-space height / normal + value noise, so no UVs are needed and instances share it)
+function grime(mat, amount, tint = 0x6b6357) {
+  mat.userData.dust = { value: amount }; mat.userData.dustCol = { value: new THREE.Color(tint) };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDust = mat.userData.dust; sh.uniforms.uDustCol = mat.userData.dustCol;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying float vNU;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vNU = normal.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform float uDust; uniform vec3 uDustCol; varying vec3 vOP; varying float vNU;
+float hsh(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vnz(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hsh(i), hsh(i + vec3(1,0,0)), f.x), mix(hsh(i + vec3(0,1,0)), hsh(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hsh(i + vec3(0,0,1)), hsh(i + vec3(1,0,1)), f.x), mix(hsh(i + vec3(0,1,1)), hsh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float dustAmt;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ float n = vnz(vOP * 1.7) * 0.65 + vnz(vOP * 6.0) * 0.35;
+  float low = smoothstep(0.78, 0.3, vOP.y) * (0.55 + 0.45 * n);
+  float up = smoothstep(0.55, 0.95, vNU) * (0.4 + 0.6 * n) * 0.28;
+  float streak = smoothstep(0.62, 0.9, vnz(vec3(vOP.x * 9.0, vOP.y * 1.2, vOP.z * 9.0))) * smoothstep(1.0, 0.5, vOP.y) * 0.35;
+  dustAmt = clamp((low + up + streak) * uDust, 0.0, 0.85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol * (0.85 + 0.3 * n), dustAmt); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, dustAmt);')
+      .replace('#include <clearcoat_fragment_maps>', '#include <clearcoat_fragment_maps>\nmaterial.clearcoat *= 1.0 - dustAmt;');
+  };
+  mat.customProgramCacheKey = () => 'cargrime';
+  return mat;
+}
 const paintCache = new Map();
 function paint(color, dusty) {
   const k = `${color}|${dusty}`; if (paintCache.has(k)) return paintCache.get(k);
-  const m = new THREE.MeshStandardMaterial({ color, metalness: dusty ? 0.3 : 0.55, roughness: dusty ? 0.75 : 0.32, envMapIntensity: dusty ? 0.5 : 1 });
+  const m = grime(new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: dusty ? 0.42 : 0.3, clearcoat: 1, clearcoatRoughness: dusty ? 0.18 : 0.05, envMapIntensity: 1 }), dusty ? 1 : 0.12);
   paintCache.set(k, m); return m;
 }
+export { grime as carGrime };
 function plateTex() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d');
   g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 256, 56); g.strokeStyle = '#222'; g.lineWidth = 3; g.strokeRect(2, 2, 252, 52);
@@ -95,48 +124,102 @@ function taper(g, y0, y1, k) { const p = g.attributes.position; for (let i = 0; 
 // a thin bar between two (x, y) points on both sides at |z|
 function bar(a, b, z, th = 0.07, w = 0.06) { const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy); const g = new THREE.BoxGeometry(len, th, w); g.rotateZ(Math.atan2(dy, dx)); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z); return g; }
 
+// vertical extent of a side polygon at x ([yMin, yMax] or null) and its horizontal extent at y
+function spanAtX(pts, x) {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < pts.length; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+    if ((x0 - x) * (x1 - x) > 0 || x0 === x1) continue; const y = y0 + (y1 - y0) * (x - x0) / (x1 - x0); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  return lo < hi ? [lo, hi] : null;
+}
+function spanAtY(pts, y) {
+  const ys = pts.map((p) => p[1]); y = Math.min(Math.max(...ys) - 1e-3, Math.max(Math.min(...ys) + 1e-3, y));
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < pts.length; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+    if ((y0 - y) * (y1 - y) > 0 || y0 === y1) continue; const x = x0 + (x1 - x0) * (y - y0) / (y1 - y0); lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  return [lo, hi];
+}
+// cross-section: a superellipse |u|^n + |w|^n = 1, rounder over the shoulders (n 3.2) than at the sills (n 7)
+const N_TOP = 3.2, N_BOT = 7;
+const sideU = (v) => { const w = 2 * v - 1, n = w > 0 ? N_TOP : N_BOT; return Math.pow(Math.max(0, 1 - Math.pow(Math.abs(w), n)), 1 / n); };
+// lower body as a loft of cross-sections along the length: smooth shading, rounded shoulders, sills tucked in,
+// corners rounded in plan, and real wheel-arch openings (the section's floor follows the arch over each wheel)
+function bodyLoft(T, W, ride) {
+  const pts = T.lower, xs0 = pts.map((p) => p[0]), xmin = Math.min(...xs0) + 1e-4, xmax = Math.max(...xs0) - 1e-4;
+  const Ra = T.r + 0.06, E = 0.55, xc = (xmin + xmax) / 2, half = (xmax - xmin) / 2;
+  const hw = (x) => { const d = x - xc, s = Math.min(1, Math.max(0, (Math.abs(d) - (half - E)) / E)); return (T.cab && d < 0) ? W / 2 : W / 2 * (1 - 0.1 * s * s); };
+  const range = (x) => { const r = spanAtX(pts, x); if (!r) return null; let [yb, yt] = r;
+    for (const ax of T.axles) { const dx = x - ax; if (Math.abs(dx) < Ra) yb = Math.max(yb, T.r + ride + Math.sqrt(Ra * Ra - dx * dx)); }
+    return [Math.min(yb, yt - 0.04), yt]; };
+  const xs = []; for (let x = xmin; x < xmax; x += 0.045) xs.push(x); xs.push(xmax);
+  for (const ax of T.axles) for (const e of [-Ra, Ra]) xs.push(ax + e - 0.004, ax + e + 0.004);
+  xs.sort((a, b) => a - b);
+  const R = 28, pos = [], idx = [];
+  const ring = (u, w) => [u, w];
+  const prof = []; for (let k = 0; k < R; k++) { const a = -Math.PI / 2 + k / R * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a), n = s2 > 0 ? N_TOP : N_BOT;
+    prof.push(ring(Math.sign(c) * Math.pow(Math.abs(c), 2 / n), Math.sign(s2) * Math.pow(Math.abs(s2), 2 / n))); }
+  let rows = 0;
+  for (const x of xs) { const r = range(x); if (!r) continue; const [yb, yt] = r, h = hw(x);
+    for (const [u, w] of prof) pos.push(x, yb + (w * 0.5 + 0.5) * (yt - yb), u * h); rows++; }
+  for (let i = 0; i < rows - 1; i++) for (let k = 0; k < R; k++) { const a = i * R + k, b = i * R + (k + 1) % R, c = a + R, d = b + R; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
+  // end caps (separate vertices: a crisp edge where the nose / tail face meets the sides)
+  const caps = [];
+  for (const [i0, sgn] of [[0, -1], [rows - 1, 1]]) { const cp = [], ci = []; const p = g.attributes.position;
+    let cx = 0, cy = 0; for (let k = 0; k < R; k++) { cx += p.getX(i0 * R + k); cy += p.getY(i0 * R + k); } cp.push(cx / R, cy / R, 0);
+    for (let k = 0; k < R; k++) cp.push(p.getX(i0 * R + k), p.getY(i0 * R + k), p.getZ(i0 * R + k));
+    for (let k = 0; k < R; k++) { const a = 1 + k, b = 1 + (k + 1) % R; if (sgn > 0) ci.push(0, a, b); else ci.push(0, b, a); }
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(cp.length / 3 * 2), 2)); cg.setIndex(ci); cg.computeVertexNormals(); caps.push(cg); }
+  const sideZ = (x, y) => { const r = range(x); if (!r) return W / 2; const v = Math.min(1, Math.max(0, (y - r[0]) / (r[1] - r[0]))); return hw(x) * sideU(v); };
+  return { geos: [g, ...caps], hw, sideZ, range };
+}
+
 const geoCache = new Map();
 function typeGeo(type) {
   if (geoCache.has(type)) return geoCache.get(type);
   const T = TYPES[type], W = T.W, ride = T.ride || 0;
   const G = { paint: [], glass: [], black: [], trim: [], head: [], tail: [], amber: [], plate: [], tyre: [], rim: [], bed: [], taxi: [] };
-  const lower = extrude(T.lower, W, 0.05);
-  G.paint.push(lower);
+  const body = bodyLoft(T, W, ride); G.paint.push(...body.geos);
   const [c0, c1, c2, c3] = T.cabin, top = c2[1];
-  // glass house (narrowed), then pillars + roof in paint over it
-  G.glass.push(taper(extrude([c0, c1, c2, c3], W - 0.12, 0.03), c0[1], top, 0.12));
-  const zs = (y) => (W / 2 - 0.05) * (1 - 0.12 * Math.min(1, Math.max(0, (y - c0[1]) / (top - c0[1])))) ;
+  // glass house: narrower than the body so it stands on the rounded shoulders; its base runs 10 cm down into the body
+  const GH = W / 2 * 0.86, sink = 0.1;
+  const gh = [[c0[0], c0[1] - sink], [c1[0], c1[1] - sink], c2, c3];
+  G.glass.push(taper(extrude(gh, GH * 2, 0.03), c0[1], top, 0.14));
+  const zs = (y) => (GH - 0.01) * (1 - 0.14 * Math.min(1, Math.max(0, (y - c0[1]) / (top - c0[1]))));
+  // a thin strip laid on the curved body side from y0 to y1 at x (several short pieces, each on the surface)
+  const onSide = (list, x, y0, y1, sgn, wx = 0.012, out = 0.004, n = 5) => { for (let i = 0; i < n; i++) { const a = y0 + (y1 - y0) * i / n, b = y0 + (y1 - y0) * (i + 1) / n, z = body.sideZ(x, (a + b) / 2);
+    list.push(box(wx, b - a + 0.004, 0.012, x, (a + b) / 2, sgn * (z + out))); } };
   for (const sgn of [-1, 1]) {
     const zA = sgn * zs((c1[1] + c2[1]) / 2);
     G.paint.push(bar(c1, c2, zA, 0.08, 0.06), bar(c3, c0, sgn * zs((c0[1] + c3[1]) / 2), 0.12, 0.06));
     const bx = T.cab ? null : (c2[0] + c3[0]) / 2 + (type === 'van' || type === 'suv' ? 0.2 : 0);
     if (bx !== null) G.trim.push(box(0.09, top - c0[1], 0.05, bx, (top + c0[1]) / 2, sgn * zs((top + c0[1]) / 2)));
     if (type === 'van' || type === 'suv' || type === 'hatch') G.trim.push(box(0.08, top - c0[1] - 0.06, 0.05, (c3[0] + bx) / 2 - 0.1, (top + c0[1]) / 2, sgn * zs((top + c0[1]) / 2)));
-    // belt moulding, side skirt, door seams + handles
-    G.trim.push(box(Math.abs(c1[0] - c0[0]), 0.025, 0.02, (c0[0] + c1[0]) / 2, c0[1] - 0.01, sgn * (W / 2 - 0.003)));
-    G.black.push(box(Math.abs(T.axles[1] - T.axles[0]) - T.r * 2.3, 0.08, 0.04, (T.axles[0] + T.axles[1]) / 2, 0.33 + ride, sgn * (W / 2 - 0.012)));
-    if (!T.cab) for (const x of [bx - 0.02, bx + (c1[0] - bx) * 0.98, (c0[0] + bx) / 2 - 0.25]) G.black.push(box(0.012, c0[1] - 0.42 - ride, 0.01, x, (c0[1] + 0.42 + ride) / 2, sgn * (W / 2 + 0.004)));
-    for (const x of T.cab ? [2.1] : [bx + 0.35, bx - 0.7]) G.trim.push(box(0.16, 0.03, 0.025, x, c0[1] - 0.12, sgn * (W / 2 + 0.01)));
-    // mirror
-    G.paint.push(box(0.12, 0.1, 0.18, c1[0] - 0.12, c1[1] + 0.12, sgn * (W / 2 + 0.06)));
-    // wheel arch shadows
-    for (const ax of T.axles) { const a = new THREE.CircleGeometry(T.r + 0.07, 8, 0, Math.PI); if (sgn < 0) a.rotateY(Math.PI); a.translate(ax, T.r + ride, sgn * (W / 2 + 0.008)); G.black.push(a); }
+    // window seal along the base of the glass
+    G.black.push(bar([c0[0], c0[1] + 0.01], [c1[0], c1[1] + 0.01], sgn * (GH - 0.005), 0.025, 0.03));
+    // sill: dark rocker strip on the tucked-in lower side between the arches
+    { const x0 = T.axles[0] + T.r + 0.1, x1 = T.axles[1] - T.r - 0.1; for (let x = x0; x < x1 - 0.01; x += 0.3) { const xe = Math.min(x1, x + 0.3), xm = (x + xe) / 2, r = body.range(xm); if (!r) continue; const y = r[0] + 0.05;
+      G.black.push(box(xe - x + 0.002, 0.08, 0.02, xm, y, sgn * (body.sideZ(xm, y) - 0.002))); } }
+    // door shut lines and handles, on the body surface
+    if (!T.cab) for (const x of [bx - 0.02, bx + (c1[0] - bx) * 0.98, (c0[0] + bx) / 2 - 0.25]) { const r = body.range(x); if (r) onSide(G.black, x, r[0] + 0.1, c0[1] - 0.06, sgn); }
+    for (const x of T.cab ? [2.1] : [bx + 0.35, bx - 0.7]) { const y = c0[1] - 0.14; G.trim.push(box(0.16, 0.03, 0.025, x, y, sgn * (body.sideZ(x, y) + 0.01))); }
+    // mirror on a stalk from the A-pillar base
+    { const my = c1[1] + 0.1, mz = GH + 0.1; G.paint.push(box(0.12, 0.1, 0.14, c1[0] - 0.14, my, sgn * mz)); G.black.push(box(0.06, 0.04, 0.08, c1[0] - 0.12, my - 0.04, sgn * (GH + 0.02))); }
   }
-  G.paint.push(bar(c2, c3, 0, 0.08, W - 0.28).translate(0, 0.01, 0));   // roof skin: clears the glass house's bevelled top (+0.03) by 2 cm
-  // front / rear: bumpers, grille, lights, plates
-  const lx = (pts, side) => (side > 0 ? Math.max(...pts.map((p) => p[0])) : Math.min(...pts.map((p) => p[0])));
-  const fx = lx(T.lower, 1), rx = T.cab ? -T.L / 2 : lx(T.lower, -1);
-  G.black.push(box(0.12, 0.2, W - 0.06, fx - 0.02, 0.4 + ride, 0));
-  G.black.push(box(0.04, 0.16, W * 0.45, fx + 0.02, 0.62 + ride, 0));   // grille
+  G.paint.push(bar(c2, c3, 0, 0.08, zs(top) * 2 + 0.02).translate(0, 0.01, 0));   // roof skin over the glass house's bevelled top
+  // front / rear: valance, grille, lights, plates — each set onto the nose / tail surface at its height
+  const front = (y) => spanAtY(T.lower, y)[1], rear = (y) => spanAtY(T.lower, y)[0];
+  const fx = Math.max(...T.lower.map((p) => p[0])), rx = T.cab ? -T.L / 2 : Math.min(...T.lower.map((p) => p[0]));
+  { const y = 0.38 + ride, x = front(y); G.black.push(box(0.1, 0.14, body.hw(x - 0.05) * 1.8, x - 0.03, y, 0)); }
+  { const y = 0.6 + ride, x = front(y); G.black.push(box(0.04, 0.13, W * 0.42, x - 0.012, y, 0)); }   // grille
   for (const s of [-1, 1]) {
-    G.head.push(box(0.06, 0.1, 0.34, fx - 0.03, (T.cab ? 0.82 : 0.68) + ride, s * (W / 2 - 0.25)));
-    G.amber.push(box(0.05, 0.05, 0.1, fx - 0.03, 0.5 + ride, s * (W / 2 - 0.15)));
+    const hy = (T.cab ? 0.82 : 0.68) + ride, hx = front(hy); G.head.push(box(0.06, 0.1, 0.32, hx - 0.022, hy, s * (body.hw(hx) * 0.92 - 0.2)));
+    const ay = 0.5 + ride, axx = front(ay); G.amber.push(box(0.05, 0.05, 0.1, axx - 0.02, ay, s * (body.hw(axx) * 0.9 - 0.08)));
   }
-  G.plate.push(box(0.02, 0.11, 0.52, fx + 0.06, 0.45 + ride, 0).rotateY(0));
+  { const y = 0.47 + ride; G.plate.push(box(0.02, 0.11, 0.52, front(y) + 0.008, y, 0)); }
   if (!T.cab) {
-    G.black.push(box(0.12, 0.2, W - 0.06, rx + 0.02, 0.4 + ride, 0));
-    for (const s of [-1, 1]) G.tail.push(box(0.06, 0.14, 0.42, rx + 0.02, 0.78 + ride, s * (W / 2 - 0.26)));
-    G.plate.push(box(0.02, 0.11, 0.52, rx - 0.04, 0.6 + ride, 0));
+    { const y = 0.4 + ride, x = rear(y); G.black.push(box(0.1, 0.14, body.hw(x + 0.05) * 1.8, x + 0.03, y, 0)); }
+    for (const s of [-1, 1]) { const y = 0.78 + ride, x = rear(y); G.tail.push(box(0.06, 0.14, 0.4, x + 0.022, y, s * (body.hw(x) * 0.92 - 0.22))); }
+    { const y = 0.6 + ride; G.plate.push(box(0.02, 0.11, 0.52, rear(y) - 0.008, y, 0)); }
   } else {
     // 1-ton truck: ladder frame, flat bed with drop sides, cab back wall
     G.black.push(box(3.4, 0.14, 0.9, -0.75, 0.6, 0));
@@ -150,8 +233,8 @@ function typeGeo(type) {
   }
   // wheels: tyre + rim disc with a hub
   for (const ax of T.axles) for (const s of [-1, 1]) {
-    const ty = new THREE.CylinderGeometry(T.r, T.r, 0.22, 12); ty.rotateX(Math.PI / 2); ty.translate(ax, T.r + ride, s * (W / 2 - 0.13)); G.tyre.push(ty);
-    const rm = new THREE.CylinderGeometry(T.r * 0.62, T.r * 0.62, 0.24, 8); rm.rotateX(Math.PI / 2); rm.translate(ax, T.r + ride, s * (W / 2 - 0.13)); G.rim.push(rm);
+    const ty = new THREE.CylinderGeometry(T.r, T.r, 0.22, 20); ty.rotateX(Math.PI / 2); ty.translate(ax, T.r + ride, s * (W / 2 - 0.13)); G.tyre.push(ty);
+    const rm = new THREE.CylinderGeometry(T.r * 0.62, T.r * 0.62, 0.24, 16); rm.rotateX(Math.PI / 2); rm.translate(ax, T.r + ride, s * (W / 2 - 0.13)); G.rim.push(rm);
   }
   if (T.taxi) G.taxi.push(box(0.26, 0.18, 0.6, (c2[0] + c3[0]) / 2, top + 0.11, 0));
   // merge each material group (convert to non-indexed so mixed geometry types merge)
@@ -207,7 +290,7 @@ export class CarBatch {
       paint: new THREE.Color(burnt ? 0x2a2420 : col).multiplyScalar(state === 'clean' ? 1 : 0.88), glass: new THREE.Color(broken ? 0x050607 : 0x1a2228) });
   }
   build(removed = new Set()) {
-    batchMats.paint ||= new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.4, envMapIntensity: 0.9 });
+    batchMats.paint ||= grime(new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.15, envMapIntensity: 0.9 }), 0.7);
     batchMats.glass ||= new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.06, envMapIntensity: 1.3 });
     batchMats.fixed ||= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.6 });
     const groups = new Map(), p = new THREE.Vector3();

@@ -7,8 +7,11 @@ All assets below are CC0 1.0 (public domain) from Poly Haven. Attribution is not
 | sky | `yeonseo_day` | Kloofendal 48d Partly Cloudy (Pure Sky), tonemapped, horizon haze below | Greg Zaal, Jarod Guest | CC0 1.0 | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky |
 | texture | `snow_02` | Snow 02 | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/snow_02 |
 | texture | `asphalt_snow` | Asphalt Snow | eye-candy.xyz | CC0 1.0 | https://polyhaven.com/a/asphalt_snow |
+| texture | `asphalt_01` | Asphalt 01 | Charlotte Baglioni, Dario Barresi | CC0 1.0 | https://polyhaven.com/a/asphalt_01 |
 | texture | `stony_dirt_path` | Stony Dirt Path | eye-candy.xyz | CC0 1.0 | https://polyhaven.com/a/stony_dirt_path |
-| texture | `concrete` | Concrete | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/concrete |
+| texture | `concrete_wall_008` | Concrete Wall 008 | Charlotte Baglioni, Dario Barresi | CC0 1.0 | https://polyhaven.com/a/concrete_wall_008 |
+| texture | `long_white_tiles` | Long White Tiles | Sergej Majboroda, Jenelle van Heerden | CC0 1.0 | https://polyhaven.com/a/long_white_tiles |
+| texture | `granite_tile` | Granite Tile | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/granite_tile |
 | texture | `grey_plaster` | Grey Plaster | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/grey_plaster |
 | texture | `brick_wall_001` | Brick Wall 001 | Rob Tuytel, Dimitrios Savva | CC0 1.0 | https://polyhaven.com/a/brick_wall_001 |
 | texture | `corrugated_iron` | Corrugated Iron | Jenelle van Heerden, Dimitrios Savva | CC0 1.0 | https://polyhaven.com/a/corrugated_iron |

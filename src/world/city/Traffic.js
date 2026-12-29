@@ -3,7 +3,7 @@
 // green → all red) and for the player standing in the lane. Every car type is drawn with three instanced
 // meshes (paint / fixed parts / glass, see Cars.mergedType), so the whole fleet is ~20 draw calls.
 import * as THREE from 'three';
-import { mergedType, carType, carColor, TYPES } from '../korea/Cars.js';
+import { mergedType, carType, carColor, TYPES, carGrime } from '../korea/Cars.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const CYCLE = [['ns', 16], ['red', 3], ['ew', 14], ['red', 3]];
@@ -27,7 +27,7 @@ export class Traffic {
   }
   build() {
     const scene = this.game.renderer.scene;
-    this.mats = { paint: new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.35, envMapIntensity: 1 }), glass: new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.06, envMapIntensity: 1.3 }), fixed: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.6 }) };
+    this.mats = { paint: carGrime(new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1 }), 0.25), glass: new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.06, envMapIntensity: 1.3 }), fixed: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.6 }) };
     this.meshes = {};
     const byType = {}; for (const c of this.cars) (byType[c.type] ||= []).push(c);
     for (const [type, list] of Object.entries(byType)) {

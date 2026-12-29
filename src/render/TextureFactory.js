@@ -42,7 +42,7 @@ const cache = new Map();
 // Recipe name -> Poly Haven texture id in assets/textures/<id>/<id>_{diff,nor_gl,arm}_1k.jpg.
 // `arm` packs AO/roughness/metalness (glTF layout), matching how pbr() reads G=rough, B=metal.
 export const PHOTO = {
-  snowground: 'snow_02', asphalt: 'asphalt_snow', dirt: 'stony_dirt_path', concrete: 'concrete',
+  snowground: 'snow_02', asphalt: 'asphalt_snow', asphaltCity: 'asphalt_01', dirt: 'stony_dirt_path', concrete: 'concrete_wall_008', tileWall: 'long_white_tiles', tileFloor: 'granite_tile',
   plaster: 'grey_plaster', brick: 'brick_wall_001', roofTiles: 'grey_roof_tiles', corrugated: 'corrugated_iron', wood: 'brown_planks_03', metal: 'metal_plate',
 };
 const photo = new Map();      // recipe -> {map, normalMap, roughnessMap}
@@ -154,6 +154,9 @@ const RECIPES = {
       return { r: g * 0.98, g: g * 0.97, b: g * 0.93, h: n * 0.7 + speck * 0.3 + crack, rough: 0.88 + (n - 0.5) * 0.1 };
     }, { normalStrength: 1.5 });
   },
+  asphaltCity(size) { return RECIPES.asphalt(size); },
+  tileWall(size) { return RECIPES.concrete(size); },
+  tileFloor(size) { return RECIPES.concrete(size); },
   asphalt(size) {
     const N = makeNoiseSet(21, 8), P = makeNoiseSet(9, 64, 2), W = makeNoiseSet(3, 2, 4);
     return buildTextures(size, (u, v) => {
