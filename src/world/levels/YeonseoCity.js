@@ -97,7 +97,7 @@ export class YeonseoCity {
       row.forEach((b, i) => {
         // upper-floor tenants with a panel sign on the spandrel under their windows (no AC unit on those floors)
         const fl = Math.floor(b.h / 3); b.signFloors = new Set();
-        if (b.h < 45) for (let f = 2; f < Math.min(fl, 8); f++) if (((b.seed * 31 + f * 17) % 100) < 62) b.signFloors.add(f);
+        if (b.h < 45) for (let f = 2; f < Math.min(fl - 1, 6); f++) if (((b.seed * 31 + f * 17) % 100) < 88 - f * 9) b.signFloors.add(f);   // 3F-6F, thinning out upward
         const faces = [{ n: [-side, 0], startFloor: 2, ac: (f) => (b.signFloors.has(f) ? 0 : 0.14) }];
         for (const [dz, j] of [[-1, i - 1], [1, i + 1]]) {
           const nb = row[j]; const gap = !nb || Math.abs(nb.z - b.z) > (nb.d + b.d) / 2 + 2;

@@ -10,7 +10,7 @@
 // Everything static is merged per material (a few dozen draw calls for the whole street).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TENANTS, boxSign, verticalSign, channelSign, boxTexture } from '../korea/Signs.js';
+import { TENANTS, boxSign, verticalSign, channelSign, boxTexture, tenantSign, signStyleFor } from '../korea/Signs.js';
 import { windowSlots } from '../Facade.js';
 import { pbr } from '../../render/TextureFactory.js';
 
@@ -94,10 +94,38 @@ const FASCIA = [
   ['헬스 & 필라테스', 'FITNESS', ['#111111', '#f2b705', '#f2b705'], 'split'], ['노래연습장', '', ['#8a1a6a', '#ffffff', '#ffd400'], 'plain'],
   ['세무회계 사무소', '', ['#ffffff', '#1d3f8a', '#1d3f8a'], 'border'], ['태권도장', '어린이 · 성인', ['#c8141a', '#ffffff', '#ffffff'], 'logo'],
   ['안과의원', '라식 · 라섹', ['#ffffff', '#00508a', '#5ab0e0'], 'split'], ['공인중개사', '매매 · 전세 · 월세', ['#f2b705', '#1a1a1a', '#1a1a1a'], 'plain'],
+
+  ['우리들 정형외과', '도수치료 · 물리치료', ['#ffffff', '#1d3f8a', '#1d3f8a'], 'border'], ['연서 소아청소년과', '영유아 검진 · 예방접종', ['#ffffff', '#e2731a', '#e2731a'], 'border'],
+  ['맑은눈 안과', '라식 · 라섹 · 백내장', ['#ffffff', '#00708a', '#00708a'], 'border'], ['하나 이비인후과', '', ['#1f5a8a', '#ffffff', '#ffffff'], 'plain'],
+  ['서울 피부과', '여드름 · 레이저', ['#f4ecf0', '#8a2a5a', '#8a2a5a'], 'border'], ['튼튼 재활의학과', '', ['#ffffff', '#1d6a3a', '#1d6a3a'], 'border'],
+  ['대치 수학학원', '초 · 중 · 고 전문', ['#1d3f8a', '#ffffff', '#f2b705'], 'plain'], ['한빛 영수학원', '내신 · 수능', ['#ffffff', '#c8141a', '#c8141a'], 'border'],
+  ['연서 국어논술', '독서 · 논술', ['#2a5a3a', '#ffffff', '#ffffff'], 'plain'], ['피아노 음악학원', '', ['#ffffff', '#5a2a8a', '#5a2a8a'], 'border'],
+  ['YMCA 어학원', 'ENGLISH · 中國語', ['#c8141a', '#ffffff', '#ffffff'], 'plain'], ['미래 공인중개사', '아파트 · 상가 · 오피스텔', ['#ffffff', '#1d3f8a', '#f2b705'], 'border'],
+  ['동방 법무사', '등기 · 공탁 · 경매', ['#ffffff', '#2a2a2a', '#2a2a2a'], 'border'], ['한결 세무회계', '기장 · 신고 · 컨설팅', ['#1d3f8a', '#ffffff', '#ffffff'], 'plain'],
+  ['킹 PC방', '24시 · RTX', ['#111111', '#ffd400', '#ffd400'], 'plain'], ['스타 노래연습장', '', ['#5a1a6a', '#ffffff', '#ff4aa0'], 'plain'],
+  ['청룡 태권도', '어린이 · 성인반', ['#ffffff', '#c8141a', '#1d3f8a'], 'border'], ['바디핏 휘트니스', 'PT · 요가 · 필라테스', ['#111111', '#ffffff', '#e2231a'], 'plain'],
+  ['연서 당구클럽', '', ['#1a5a3a', '#ffffff', '#ffffff'], 'plain'], ['연서교회', '', ['#ffffff', '#5a2a1a', '#5a2a1a'], 'border'],
+  ['굿모닝 치과', '임플란트 · 교정 · 미백', ['#ffffff', '#00708a', '#00708a'], 'border'], ['한국 경혈 한의원', '추나 · 침 · 한약', ['#5a3a1a', '#f4ecd8', '#f4ecd8'], 'plain'],
+  ['더 스터디카페', '24H 무인 운영', ['#ffffff', '#2a2a2a', '#f2b705'], 'border'], ['연서 독서실', '', ['#2a3a5a', '#ffffff', '#ffffff'], 'plain'],
 ];
 const BLADES = [['치과', '#00708a', '#ffffff'], ['학원', '#1d3f8a', '#ffffff'], ['PC방', '#2a1a6a', '#ffd400'], ['노래방', '#8a1a6a', '#ffffff'], ['내과', '#ffffff', '#1d6a3a'],
   ['당구', '#1a6a3a', '#ffffff'], ['한의원', '#5a3a1a', '#f4ecd8'], ['모텔', '#c8141a', '#ffffff'], ['호프', '#f2b705', '#3a1a0a'], ['약국', '#1f8a4c', '#ffffff'], ['교회', '#ffffff', '#5a1a1a']];
 
+
+
+// colours and construction of one tenant board, by trade (signStyleFor) — the catalogue colour becomes the
+// panel (printed flex), the lettering and frame (white acrylic), or the letters on a dark / metal plate
+const PLATES = ['#26282a', '#3a3d40', '#e9e7e1', '#4a3424', '#1d2a3a'];
+function boardSpec(name, sub, [bg, fg, ac], floor, phone, r) {
+  const st = signStyleFor(name, r), col = /^#f/i.test(bg) ? fg : bg;
+  const sp = { name, sub, floor, phone, font: st.font, kind: st.kind };
+  if (st.kind === 'flex') Object.assign(sp, { bg: col, fg: /^#f/i.test(fg) || fg === '#ffffff' ? '#ffffff' : fg === col ? '#ffffff' : fg, ac: ac });
+  else if (st.kind === 'frame') Object.assign(sp, { bg: '#f7f5ef', fg: col, ac: col });
+  else if (st.kind === 'scashi') Object.assign(sp, { bg: r() < 0.6 ? '#3c2a1c' : '#2a2a2a', fg: '#d9b45c', ac: '#d9b45c', phone: null });
+  else if (st.kind === 'wall') Object.assign(sp, { bg: null, fg: col, ac: col, phone: null, floor: null });
+  else { const pl = PLATES[Math.floor(r() * PLATES.length)], light = /^#e/.test(pl); Object.assign(sp, { bg: pl, fg: light ? col : (r() < 0.5 ? '#ffffff' : (/^#[0-3]/.test(col) ? '#ffffff' : col)), ac: col }); }
+  return sp;
+}
 
 // canvas helpers for the street-life pass
 function canvasTex(w, h, draw, { srgb = true, repeat = false } = {}) {
@@ -159,45 +187,42 @@ export class YeonseoStreet {
       const s = b.side, nx = -s, len = b.d, wallX = b.x - s * b.w / 2, floors = Math.floor(b.h / 3), rot = Math.atan2(nx, 0);
       // along: + toward +z on the wall plane
       const place = (o, along, y, out = 0) => { o.position.set(wallX + nx * out, y, b.z + along); o.rotation.y = rot; this.B.addObject(o); };
-      // 2F fascia boards (one or two side by side) above the shop ledge
-      if (floors >= 3) {
-        const n = len > 22 && r() < 0.6 ? 2 : 1, w = Math.min(12, (len - 1.6) / n - 0.4);
-        for (let i = 0; i < n; i++) {
-          const [name, sub, cols, style] = FASCIA[fi++ % FASCIA.length];
-          const along = n === 1 ? (r() - 0.5) * Math.max(0, len - 2 - w) : (i - 0.5) * (len - 1.6) / 2;
-          place(boxSign(name, sub, cols, w, 1.15, { style }), along, 5.36);
-        }
-      }
-      // spandrel signs: one or two tenant panels per signed floor, kept clear of the blade-sign ends
-      for (const f of b.signFloors || []) {
-        const n = len > 20 && r() < 0.5 ? 2 : 1, lim = len / 2 - 0.9;
-        for (let i = 0; i < n; i++) {
-          const [name, sub, cols, style] = FASCIA[fi++ % FASCIA.length];
-          const w = n === 1 ? Math.min(lim * 2, len * (0.45 + 0.4 * r())) : lim - 0.25;
-          const along = n === 1 ? (r() - 0.5) * (lim * 2 - w) : (i ? 1 : -1) * (lim - w / 2);
-          place(boxSign(name, sub, cols, w, 0.52, { style, depth: 0.16 }), along, f * 3 + 0.38);
-        }
-      }
+      // vertical blade signs first: the horizontal boards stop short of them
+      const blades = [];
+      if (floors >= 4 && r() < 0.85) { const first = r() < 0.5 ? -1 : 1; blades.push(first); if (len > 20 && r() < 0.55) blades.push(-first); }
+      // one board per tenant per floor, every board of the building on the same left / right lines (as the
+      // signage ordinances require), 0.9 m tall on the spandrel; a wide building splits a floor between two tenants
+      const mL = blades.includes(-1) ? 0.75 : 0.45, mR = blades.includes(1) ? 0.75 : 0.45, x0 = -len / 2 + mL, x1 = len / 2 - mR, SW = x1 - x0;
+      const split = SW > 18;
+      const phone = () => `02-${3100 + Math.floor(r() * 800)}-${1000 + Math.floor(r() * 9000)}`;
+      const tenantOf = new Map();
+      const board = (f, y, h) => {
+        const parts = split && r() < 0.6 ? [[x0, x0 + SW / 2 - 0.15], [x0 + SW / 2 + 0.15, x1]] : [[x0, x1]];
+        for (const [a, c] of parts) { const [name, sub, c0] = FASCIA[fi++ % FASCIA.length], sp = boardSpec(name, sub, c0, f + 1, phone(), r), span = c - a;
+          const hh = sp.kind === 'wall' ? h * 0.85 : sp.kind === 'flex' ? h : h * 0.92;
+          const ww = sp.kind === 'wall' ? Math.min(span, [...name].length * hh * 0.95 + hh * 1.8) : sp.kind === 'channel' || sp.kind === 'scashi' ? Math.min(span, [...name].length * hh * 0.9 + hh * 9) : span;
+          place(tenantSign(sp, ww, hh), (a + c) / 2 - (span - ww) / 2 * (r() < 0.6 ? 1 : 0), y);
+          if (!tenantOf.has(f)) tenantOf.set(f, [name.replace(/^(연서|서울|한국|우리들|대치|한빛|동방|한결|굿모닝|미래|청룡|바디핏|킹|스타|더|하나|맑은눈|튼튼|YMCA) /, ''), sp.kind === 'flex' ? sp.bg : sp.ac || sp.fg]); }
+      };
+      if (floors >= 3) board(1, 5.23, 0.9);                                   // 2F, between the shop sign ledge and the 3F windows
+      for (const f of b.signFloors || []) board(f, f * 3 + 0.17, 0.85);
       // vinyl lettering on the 3F-5F windows
       const p = { cx: wallX, cz: b.z, nx, nz: 0, len, floors, startFloor: 2 };
       const slots = windowSlots(p, 'korea'); const byFloor = new Map();
-      for (const sl of slots) { if (sl.f > 4) continue; if (!byFloor.has(sl.f)) byFloor.set(sl.f, []); byFloor.get(sl.f).push(sl); }
-      for (const [, list] of byFloor) {
-        if (r() > 0.45) continue;
-        const [text, color] = TENANTS[ti++ % TENANTS.length];
+      for (const sl of slots) { if (sl.f > 7) continue; if (!byFloor.has(sl.f)) byFloor.set(sl.f, []); byFloor.get(sl.f).push(sl); }
+      for (const [fl, list] of byFloor) {
+        if (!tenantOf.has(fl) || r() > 0.55) continue;   // window film carries the same tenant as that floor's board
+        const [text, color] = tenantOf.get(fl);
         const n = Math.min(list.length, 1 + Math.floor(r() * 3)), i0 = Math.floor(r() * (list.length - n + 1));
         for (let i = i0; i < i0 + n; i++) {
           const sl = list[i]; const l = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05), windowSheet(text, color));
           l.position.set(sl.x + nx * 0.036, sl.y, sl.z); l.rotation.y = sl.rot; this.B.addObject(l);
         }
       }
-      // projecting vertical sign at one end of the avenue face
-      if (floors >= 4 && r() < 0.85) {
-        const first = r() < 0.5 ? -1 : 1;
-        for (const end of len > 20 && r() < 0.55 ? [first, -first] : [first]) {
-          const [text, bg, fg] = BLADES[bi++ % BLADES.length], H = Math.min(3 + Math.floor(r() * 2), floors - 2) * 3 - 0.8;
-          place(verticalSign(text, bg, fg, 0.7, H), end * (len / 2 - 0.3), 6.4 + H / 2);
-        }
+      // projecting vertical signs at the building ends
+      for (const end of blades) {
+        const [text, bg, fg] = BLADES[bi++ % BLADES.length], H = Math.min(3 + Math.floor(r() * 2), floors - 2) * 3 - 0.8;
+        place(verticalSign(text, bg, fg, 0.7, H, ['heavy', 'dohyeon', 'gothic', 'heavy'][bi % 4]), end * (len / 2 - 0.3), 6.4 + H / 2);
       }
       // the towers carry their name on the parapet
       if (b.h >= 45) { const sg = channelSign(TOWERS[ti % TOWERS.length], ['#1d3f8a', '#2a2a2a', '#8a1a1a', '#1d6a3a'][ti % 4], 0.85, { raceway: '#4a4c4e' }); ti++; place(sg, 0, b.h + 0.55, 0.15); }   // raceway bar against the parapet face (0.15 proud of the wall)

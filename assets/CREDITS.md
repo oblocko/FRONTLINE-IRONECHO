@@ -97,3 +97,17 @@ Gunshots, explosions, reload foley and footsteps are recorded samples from OpenG
 | `sfx/step_concrete_*`, `step_gravel_*`, `step_dirt_*`, `step_wood_*`, `step_tile_*`, `step_water_*` | Footsteps on different surfaces | congusbongus | CC-BY 3.0 | https://opengameart.org/content/footsteps-on-different-surfaces |
 | `sfx/step_metal_*` | Metal footsteps on concrete | Thimras | CC0 1.0 | https://opengameart.org/content/metal-footsteps-on-concrete |
 | `sfx/step_snow_*` | 42 snow and gravel footsteps (recorded by Corsica_S, extracted by qubodup) | Corsica_S, qubodup | CC0 1.0 | https://opengameart.org/content/42-snow-and-gravel-footsteps |
+
+## Fonts (sign lettering) — SIL Open Font License 1.1
+
+Subset to the Hangul used in the game, converted to WOFF2. Licence texts in `assets/fonts/OFL-*.txt`.
+
+| File | Font | Copyright |
+|---|---|---|
+| assets/fonts/BlackHanSans-Regular.woff2 | Black Han Sans | The Black Han Sans Project Authors (Zess Type) |
+| assets/fonts/DoHyeon-Regular.woff2 | Do Hyeon | The Do Hyeon Project Authors (Woowa Brothers) |
+| assets/fonts/Jua-Regular.woff2 | Jua | The Jua Project Authors (Woowa Brothers) |
+| assets/fonts/GothicA1-Black.woff2 | Gothic A1 | HanYang I&C Co., Ltd. |
+| assets/fonts/SongMyung-Regular.woff2 | Song Myung | The SongMyung Project Authors |
+| assets/fonts/YeonSung-Regular.woff2 | Yeon Sung | The BM YEONSUNG Project Authors (Woowa Brothers) |
+| assets/fonts/Gaegu-Bold.woff2 | Gaegu | The Gaegu Project Authors |

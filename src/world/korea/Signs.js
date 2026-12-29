@@ -74,12 +74,12 @@ export function lettersTexture(text, fg, outline = null, h = 0.9) {
   const t = finish(c); const r = { tex: t, aspect: W / H }; texCache.set(key, r); return r;
 }
 // one syllable per line, for vertical projecting signs
-export function verticalTexture(text, bg, fg, w, h) {
-  const key = `v|${text}|${bg}|${w}|${h}`; if (texCache.has(key)) return texCache.get(key);
+export function verticalTexture(text, bg, fg, w, h, font = null) {
+  const key = `v|${text}|${bg}|${w}|${h}|${font}`; if (texCache.has(key)) return texCache.get(key);
   const c = canvas(w * PX, h * PX), g = c.getContext('2d'), W = c.width, H = c.height;
   g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(W * 0.08, 0, W * 0.04, H);
   const chars = [...text.replace(/ /g, '')], step = Math.min(W * 0.9, (H * 0.92) / chars.length);
-  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${Math.floor(step * 0.82)}px ${FONT}`;
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font ? `normal ${Math.floor(step * 0.8)}px ${famOf(font)}` : `bold ${Math.floor(step * 0.82)}px ${FONT}`;
   chars.forEach((ch, i) => g.fillText(ch, W / 2, H / 2 + (i - (chars.length - 1) / 2) * step));
   grime(g, W, H, 60, 0.1);
   return finish(c, key);
@@ -108,6 +108,106 @@ const mat = (k, f) => { if (!matCache.has(k)) matCache.set(k, f()); return matCa
 const housing = () => mat('housing', () => new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.5, metalness: 0.6 }));
 const faceMat = (tex, lit) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, emissiveMap: lit ? tex : null, emissive: lit ? 0xffffff : 0x000000, emissiveIntensity: lit ? 0.35 : 0 });
 
+
+// ------------------------------------------------------------------ real sign types (fonts: SIL OFL, assets/fonts)
+// Korean streets mix fonts per shop — heavy display gothic, rounded, serif for offices and churches, brush for bars.
+export const SIGN_FONTS = { heavy: 'BlackHanSans', dohyeon: 'DoHyeon', round: 'Jua', gothic: 'GothicA1', serif: 'SongMyung', brush: 'YeonSung', hand: 'Gaegu' };
+const FONT_FILES = { BlackHanSans: 'BlackHanSans-Regular', DoHyeon: 'DoHyeon-Regular', Jua: 'Jua-Regular', GothicA1: 'GothicA1-Black', SongMyung: 'SongMyung-Regular', YeonSung: 'YeonSung-Regular', Gaegu: 'Gaegu-Bold' };
+let fontsP = null;
+export function loadSignFonts() {
+  if (fontsP || typeof FontFace === 'undefined') return fontsP || Promise.resolve();
+  fontsP = Promise.all(Object.entries(FONT_FILES).map(async ([fam, f]) => {
+    try { const ff = new FontFace(`S${fam}`, `url(${new URL(`assets/fonts/${f}.woff2`, document.baseURI).href})`); await ff.load(); document.fonts.add(ff); } catch (e) { console.warn('[font]', fam, e?.message); }
+  }));
+  return fontsP;
+}
+const famOf = (k) => `"S${SIGN_FONTS[k] || SIGN_FONTS.gothic}", ${FONT}`;
+// font, sign type for a tenant by trade; r() picks among what is common for that trade
+export function signStyleFor(name, r = Math.random) {
+  const pick = (a) => a[Math.floor(r() * a.length) % a.length];
+  if (/교회|성당/.test(name)) return { font: 'serif', kind: pick(['wall', 'wall', 'frame']) };
+  if (/한의원/.test(name)) return { font: pick(['serif', 'gothic']), kind: pick(['scashi', 'flex', 'frame']) };
+  if (/과|의원|치과|병원|약국/.test(name)) return { font: pick(['gothic', 'gothic', 'heavy', 'dohyeon']), kind: pick(['flex', 'frame', 'frame', 'channel']) };
+  if (/학원|어학원|논술|교습소/.test(name)) return { font: pick(['heavy', 'dohyeon', 'round', 'gothic']), kind: pick(['flex', 'flex', 'frame']) };
+  if (/독서실|스터디/.test(name)) return { font: pick(['gothic', 'dohyeon']), kind: pick(['channel', 'flex', 'frame']) };
+  if (/법무|세무|회계|중개|변호/.test(name)) return { font: pick(['serif', 'gothic']), kind: pick(['frame', 'channel', 'scashi']) };
+  if (/노래|호프|주점|포차|BAR/.test(name)) return { font: pick(['brush', 'heavy', 'hand']), kind: pick(['flex', 'channel']) };
+  if (/PC|당구|게임/.test(name)) return { font: pick(['heavy', 'dohyeon']), kind: pick(['flex', 'channel']) };
+  if (/카페|커피|베이커리|제과|플라워|꽃/.test(name)) return { font: pick(['round', 'hand', 'serif', 'brush']), kind: pick(['wall', 'channel', 'scashi']) };
+  if (/치킨|분식|식당|국밥|고기|김밥|반점|족발/.test(name)) return { font: pick(['heavy', 'round', 'brush', 'dohyeon']), kind: pick(['flex', 'flex', 'channel']) };
+  if (/태권도|휘트니스|헬스|필라테스|요가/.test(name)) return { font: pick(['heavy', 'dohyeon']), kind: pick(['flex', 'channel']) };
+  return { font: pick(['gothic', 'heavy', 'dohyeon', 'round']), kind: pick(['flex', 'frame', 'channel']) };
+}
+// layout of a board in metres: floor tag, name, services, phone; shared by printed and raised-letter signs
+function layoutBoard(g, sp, w, h) {
+  const L = {}; let x = h * 0.14;
+  if (sp.floor) { const s = h * 0.6; L.tag = { x, y: (h - s) / 2, s }; x += s + h * 0.28; }
+  g.font = `normal ${Math.round(h * 0.24 * PX)}px ${famOf('gothic')}`;
+  const ph = sp.phone ? `☎ ${sp.phone}` : '', pw = ph && w > 6 ? g.measureText(ph).width / PX + h * 0.35 : 0;
+  L.phone = pw ? { text: ph, x: w - h * 0.18 } : null;
+  const room = w - x - pw - h * 0.15, subOn = sp.sub && room > h * 7;
+  L.name = { x, maxW: room * (subOn ? 0.62 : 0.96), maxH: h * (sp.kind === 'wall' ? 0.78 : 0.6) };
+  L.subRoom = subOn ? room : 0; return L;
+}
+function measureName(g, sp, maxW, maxH) { const fam = famOf(sp.font); let px = maxH * PX; g.font = `normal ${px}px ${fam}`; const tw = g.measureText(sp.name).width; if (tw > maxW * PX) px *= maxW * PX / tw; g.font = `normal ${px}px ${fam}`; return { px, w: g.measureText(sp.name).width / PX }; }
+// face texture. raised kinds leave the name out (it is built as separate letters)
+function boardTexture(sp, w, h) {
+  const key = `tb|${sp.name}|${sp.kind}|${sp.font}|${sp.bg}|${sp.fg}|${w.toFixed(1)}|${h.toFixed(2)}|${sp.floor}`; if (texCache.has(key)) return texCache.get(key);
+  const c = canvas(w * PX, h * PX), g = c.getContext('2d'), W = c.width, H = c.height, raised = sp.kind !== 'flex' && sp.kind !== 'frame';
+  if (sp.kind !== 'wall') {
+    g.fillStyle = sp.bg; g.fillRect(0, 0, W, H);
+    if (sp.kind === 'scashi') { for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(${i % 2 ? '0,0,0' : '255,240,220'},${0.03 + Math.random() * 0.05})`; g.lineWidth = 1 + Math.random() * 3; g.beginPath(); const y = Math.random() * H; g.moveTo(0, y); g.bezierCurveTo(W * 0.3, y + (Math.random() - 0.5) * 12, W * 0.7, y + (Math.random() - 0.5) * 12, W, y + (Math.random() - 0.5) * 8); g.stroke(); } }
+    if (sp.kind === 'channel') { for (let y = 0; y < H; y += 3) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.025})`; g.fillRect(0, y, W, 1); } }
+    if (sp.kind === 'frame' && sp.ac) { g.fillStyle = sp.ac; g.fillRect(0, H * 0.88, W, H * 0.12); }
+  }
+  const L = layoutBoard(g, sp, w, h), fg = sp.fg;
+  if (L.tag) { const { x, y, s } = L.tag; g.fillStyle = sp.kind === 'flex' ? 'rgba(255,255,255,0.92)' : (sp.ac || fg); g.fillRect(x * PX, y * PX, s * PX, s * PX);
+    g.fillStyle = sp.kind === 'flex' ? sp.bg : (/^#f/i.test(sp.ac || fg) ? '#222' : '#fff'); g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, `${sp.floor}F`, s * PX * 0.82, s * PX * 0.62, 'normal', famOf('heavy')); g.fillText(`${sp.floor}F`, (x + s / 2) * PX, (y + s * 0.54) * PX); }
+  g.fillStyle = fg; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const nm = measureName(g, sp, L.name.maxW, L.name.maxH);
+  if (!raised) { if (sp.kind === 'flex') { g.shadowColor = 'rgba(0,0,0,0.25)'; g.shadowOffsetY = 2; } g.fillText(sp.name, L.name.x * PX, H * 0.53); g.shadowColor = 'transparent'; }
+  if (L.subRoom && L.subRoom - nm.w > h * 1.4) { g.globalAlpha = 0.88; g.fillStyle = sp.kind === 'frame' && sp.ac ? sp.ac : fg; fit(g, sp.sub, (L.subRoom - nm.w - h * 0.6) * PX, H * 0.26, 'normal', famOf('gothic')); g.fillText(sp.sub, (L.name.x + nm.w + h * 0.4) * PX, H * 0.56); g.globalAlpha = 1; }
+  if (L.phone) { g.fillStyle = fg; g.textAlign = 'right'; g.font = `normal ${Math.round(H * 0.24)}px ${famOf('gothic')}`; g.fillText(L.phone.text, L.phone.x * PX, H * 0.56); }
+  if (sp.kind !== 'wall') { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0.14)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); grime(g, W, H, Math.round(W * H / 2200), 0.09); }
+  const t = finish(c, key); t.userData = { nameW: nm.w, nameX: L.name.x, nameH: nm.px / PX }; return t;
+}
+// cut letters (transparent canvas) in a font
+function cutLetters(text, color, font, hM) {
+  const key = `cl|${text}|${color}|${font}|${hM.toFixed(2)}`; if (texCache.has(key)) return texCache.get(key);
+  const fam = famOf(font), H = Math.max(24, Math.round(hM * PX * 1.35)), g0 = canvas(10, 10).getContext('2d'); g0.font = `normal ${Math.round(H * 0.74)}px ${fam}`;
+  const W = Math.ceil(g0.measureText(text).width + H * 0.1), c = canvas(W, H), g = c.getContext('2d');
+  g.font = `normal ${Math.round(H * 0.74)}px ${fam}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, W / 2, H * 0.53);
+  const r = { tex: finish(c), aspect: W / H }; texCache.set(key, r); return r;
+}
+const frameMat = () => mat('signframe', () => new THREE.MeshStandardMaterial({ color: 0xb4b8ba, roughness: 0.35, metalness: 0.8 }));
+// spec: { name, sub, phone, floor, bg, fg, ac, font, kind: flex | frame | channel | wall | scashi }
+export function tenantSign(sp, w, h, { lit = false } = {}) {
+  const g = new THREE.Group(), tex = boardTexture(sp, w, h), face = faceMat(tex, lit && sp.kind === 'flex');
+  const D = { flex: 0.16, frame: 0.1, channel: 0.05, scashi: 0.05, wall: 0 }[sp.kind] ?? 0.12;
+  if (sp.kind === 'wall') {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, roughness: 0.6 })); p.position.z = 0.02; g.add(p);
+  } else {
+    const side = sp.kind === 'flex' ? frameMat() : sp.kind === 'frame' ? mat(`fr|${sp.ac}`, () => new THREE.MeshStandardMaterial({ color: sp.ac || '#cccccc', roughness: 0.4, metalness: 0.3 }))
+      : mat(`pl|${sp.bg}`, () => new THREE.MeshStandardMaterial({ color: sp.bg, roughness: sp.kind === 'scashi' ? 0.7 : 0.45, metalness: sp.kind === 'channel' ? 0.5 : 0 }));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, D), [side, side, side, side, face, housing()]); m.position.z = D / 2; g.add(m);
+    if (sp.kind === 'flex') for (const y of [h / 2 + 0.015, -h / 2 - 0.015]) { const t = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.03, D + 0.02), frameMat()); t.position.set(0, y, D / 2); g.add(t); }
+    if (sp.kind === 'frame') { const fm = side, b = 0.05; for (const [x, y, sx, sy] of [[0, h / 2 + b / 2, w + 2 * b, b], [0, -h / 2 - b / 2, w + 2 * b, b], [-w / 2 - b / 2, 0, b, h], [w / 2 + b / 2, 0, b, h]]) { const t = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, D + 0.03), fm); t.position.set(x, y, (D + 0.03) / 2); g.add(t); } }
+  }
+  if (sp.kind === 'channel' || sp.kind === 'wall' || sp.kind === 'scashi') {
+    // raised letters: a coloured face 4-6 cm proud of the plate over a darker return, as fabricated channel letters are
+    const u = tex.userData, nh = u.nameH, { tex: lt, aspect } = cutLetters(sp.name, '#ffffff', sp.font, nh), lw = nh * 1.35 * aspect, lh = nh * 1.35;
+    const cx = -w / 2 + u.nameX + lw / 2 - nh * 0.07, gold = sp.kind === 'scashi';
+    const fmat = mat(`lt|${sp.fg}|${gold}|${lit}`, () => new THREE.MeshStandardMaterial({ color: sp.fg, roughness: gold ? 0.28 : 0.4, metalness: gold ? 0.85 : 0.1, emissive: lit ? sp.fg : 0, emissiveIntensity: lit ? 0.4 : 0 }));
+    const smat = mat(`ls|${sp.fg}|${gold}`, () => new THREE.MeshStandardMaterial({ color: new THREE.Color(sp.fg).multiplyScalar(gold ? 0.6 : 0.35), roughness: 0.5, metalness: gold ? 0.8 : 0.3 }));
+    const depth = gold ? 0.025 : 0.05;
+    for (let k = 0; k <= 3; k++) {
+      const m2 = (k === 3 ? fmat : smat).clone(); m2.map = lt; m2.transparent = true; m2.alphaTest = 0.4; m2.side = THREE.DoubleSide;
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), m2); p.position.set(cx, 0.03 * h * 0, D + 0.006 + depth * k / 3); g.add(p);
+    }
+  }
+  g.userData.width = w; return g;
+}
+
 // All builders return a Group whose local +Z faces out of the wall and whose origin is the sign centre
 // on the wall plane.
 export function boxSign(name, sub, cols, w, h, { style = 'plain', lit = false, depth = 0.22 } = {}) {
@@ -124,8 +224,8 @@ export function channelSign(text, fg, h, { outline = null, raceway = '#3a3a3a', 
   for (const z of [0.14, 0.17]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), z < 0.17 ? new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.35, color: 0x555555, roughness: 0.6 }) : m); p.position.z = z; g.add(p); }
   g.userData.width = w; return g;
 }
-export function verticalSign(text, bg, fg, w = 0.6, h = 2.6) {
-  const g = new THREE.Group(); const t = verticalTexture(text, bg, fg, w, h); const f = faceMat(t, false);
+export function verticalSign(text, bg, fg, w = 0.6, h = 2.6, font = null) {
+  const g = new THREE.Group(); const t = verticalTexture(text, bg, fg, w, h, font); const f = faceMat(t, false);
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, h, w), [f, f, housing(), housing(), housing(), housing()]);
   m.position.z = 0.25 + w / 2; g.add(m);
   for (const y of [h * 0.4, -h * 0.4]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.28), housing()); arm.position.set(0, y, 0.14); g.add(arm); }

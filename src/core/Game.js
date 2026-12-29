@@ -25,6 +25,7 @@ import { UI } from '../ui/UI.js';
 import { buildMenuScene } from '../world/MenuScene.js';
 import { PropLibrary, PROP_IDS } from '../world/PropLibrary.js';
 import { preloadPhotoTextures } from '../render/TextureFactory.js';
+import { loadSignFonts } from '../world/korea/Signs.js';
 import { loadGLTF } from './Assets.js';
 import { batchStatic } from '../render/StaticBatcher.js';
 
@@ -71,7 +72,7 @@ export class Game {
   async boot() {
     const b = this.ui.boot();
     const names = ['concrete', 'snowground', 'asphalt', 'dirt', 'metal', 'paintedMetal', 'sandbag', 'camoROK', 'camoEnemy', 'fabric', 'wood', 'plaster'];
-    await preloadPhotoTextures((p) => b.progress(p * 0.4, 'LOADING PHOTO TEXTURES'));
+    await Promise.all([preloadPhotoTextures((p) => b.progress(p * 0.4, 'LOADING PHOTO TEXTURES')), loadSignFonts()]);
     for (let i = 0; i < names.length; i++) { b.progress(0.4 + 0.6 * i / names.length, `GENERATING MATERIALS · ${names[i].toUpperCase()}`); await nextFrame(); getTextures(names[i]); }
     b.progress(1, 'SYSTEMS READY');
     if (!this.debug.has('autostart') && !this.debug.has('bench')) await b.ready();
@@ -104,7 +105,7 @@ export class Game {
     if (this.loadToken !== token) throw Object.assign(new Error('cancelled'), { cancelled: true });
     this.pending = { id, meta, mod };
     // photographic textures + scanned props (CC0) — failures fall back to procedural assets
-    await preloadPhotoTextures((p) => progress(0.05 + 0.2 * p, 'LOADING TEXTURES'));
+    await Promise.all([preloadPhotoTextures((p) => progress(0.05 + 0.2 * p, 'LOADING TEXTURES')), loadSignFonts()]);
     progress(0.25, 'LOADING CHARACTERS'); await Promise.all([loadCharacters(), loadGear()]);
     let n = 0; const ids = mod.PROPS || PROP_IDS;
     await Promise.all(ids.map((pid) => loadGLTF(`models/${pid}/${pid}.gltf`).catch(() => null).then(() => progress(0.3 + 0.3 * (++n / ids.length), 'LOADING MODELS'))));

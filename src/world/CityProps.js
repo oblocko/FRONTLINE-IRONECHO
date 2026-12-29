@@ -3,6 +3,7 @@
 // lane markings and crosswalks, subway entrance canopy.
 import * as THREE from 'three';
 import { pbr } from '../render/TextureFactory.js';
+import { tenantSign, signStyleFor } from './korea/Signs.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const facadeCache = new Map();
@@ -61,11 +62,14 @@ export function signTexture(text, sub = '', bg = '#1d4f8a', fg = '#ffffff') {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-const SHOPS = [['편의점', '24H', '#1f6f4a'], ['약국', 'PHARMACY', '#2a8a4a'], ['연서치킨', '배달 가능', '#c23a2a'], ['카페 바다', 'COFFEE', '#5a3a2a'], ['연서은행', 'BANK', '#1d3f7a'],
-  ['안경원', '', '#2a4a7a'], ['분식', '김밥 · 떡볶이', '#d07a1a'], ['부동산', '', '#4a4a4a'], ['휴대폰', '5G', '#7a2a7a'], ['병원', '내과 · 소아과', '#2a6a8a'], ['세탁소', '', '#3a5a6a'], ['노래방', '', '#8a1a5a']];
-
-// interior behind each shop's glass matches its sign (InteriorGlass types: 0 store, 1 cafe, 2 restaurant, 3 pharmacy/clinic, 4 office, 5 phone/optician, 6 salon)
-const SHOP_INTERIOR = { 편의점: 0, 약국: 3, 연서치킨: 2, '카페 바다': 1, 연서은행: 4, 안경원: 5, 분식: 2, 부동산: 4, 휴대폰: 5, 병원: 3, 세탁소: 0, 노래방: 6 };
+// ground-floor tenants: [name, sub, colour, interior type] — interior types (InteriorGlass): 0 store, 1 cafe,
+// 2 restaurant, 3 pharmacy/clinic, 4 office, 5 phone/optician, 6 salon
+const SHOPS = [['365 편의점', '24시간', '#1f6f4a', 0], ['온누리 약국', '', '#2a8a4a', 3], ['바삭 치킨', '배달 · 포장', '#c23a2a', 2], ['카페 바다', 'COFFEE & BAKERY', '#5a3a2a', 1],
+  ['연서 신협', '', '#1d3f7a', 4], ['밝은 안경', '안경 · 콘택트렌즈', '#2a4a7a', 5], ['엄마손 분식', '김밥 · 떡볶이 · 라면', '#d07a1a', 2], ['연서 공인중개사', '매매 · 전세 · 월세', '#4a4a4a', 4],
+  ['스마트 폰', '5G 최신폰 · 개통', '#7a2a7a', 5], ['연서 내과의원', '내과 · 건강검진', '#2a6a8a', 3], ['크린 세탁', '수선 · 운동화', '#3a5a6a', 0], ['청춘 헤어', 'HAIR SALON', '#2a2a2a', 6],
+  ['원조 순대국밥', '24시', '#8a2a1a', 2], ['빵굽는 마을', 'BAKERY', '#7a4a22', 1], ['꽃담 플라워', 'FLOWER', '#3a6a3a', 0], ['미소 치과', '임플란트 · 교정', '#00708a', 3],
+  ['황금 족발', '', '#5a2a12', 2], ['다이소마트', '생활용품', '#c8141a', 0], ['연서 정육점', '한우 · 한돈', '#a01a1a', 0], ['연서 커피', 'ESPRESSO BAR', '#1a1a1a', 1]];
+const SHOP_INTERIOR = Object.fromEntries(SHOPS.map((s) => [s[0], s[3]]));
 
 export class CityKit {
   constructor(game) { this.game = game; this.scene = game.renderer.scene; this.world = game.world; this.shopIdx = 0; this.shops = []; }
@@ -141,8 +145,20 @@ export class CityKit {
           const glass = new THREE.Mesh(new THREE.PlaneGeometry(len / n - 1.2, 3.0), new THREE.MeshStandardMaterial({ color: 0x1c2328, metalness: 0.6, roughness: 0.1, emissive: 0x0a0a08 }));
           glass.position.set(cx, 1.8, cz); glass.rotation.y = Math.atan2(nx, nz); this.scene.add(glass);
         }
-        const sign = new THREE.Mesh(new THREE.BoxGeometry(len / n - 1, 1.1, 0.25), [pbr('metal'), pbr('metal'), pbr('metal'), pbr('metal'), new THREE.MeshStandardMaterial({ map: signTexture(name, sub, col), roughness: 0.6 }), pbr('metal')]);
-        sign.position.set(cx + nx * 0.15, 3.9, cz + nz * 0.15); sign.rotation.y = Math.atan2(nx, nz); sign.castShadow = true; this.scene.add(sign);
+        if (this.facades?.style === 'korea') {
+          // shop sign by trade: printed box, galvanised plate with raised letters, white acrylic in a frame, gold letters on wood
+          const h0 = (seed * 13 + this.shopIdx * 7) % 97, rr = () => ((h0 * 9301 + 49297 + (this._sr = (this._sr || 0) + 1) * 233) % 233280) / 233280;
+          const st = signStyleFor(name, rr), kind = st.kind === 'wall' ? 'channel' : st.kind, swd = len / n - 1;
+          const sp = { name, sub, font: st.font, kind, ac: col };
+          if (kind === 'flex') Object.assign(sp, { bg: col, fg: '#ffffff' });
+          else if (kind === 'frame') Object.assign(sp, { bg: '#f7f5ef', fg: col });
+          else if (kind === 'scashi') Object.assign(sp, { bg: '#3c2a1c', fg: '#d9b45c' });
+          else Object.assign(sp, { bg: rr() < 0.5 ? '#26282a' : '#3a3d40', fg: rr() < 0.5 ? '#ffffff' : col === '#1a1a1a' || col === '#2a2a2a' ? '#e8c46a' : '#ffffff' });
+          const sign = tenantSign(sp, swd, 1.05, { lit: true }); sign.position.set(cx + nx * 0.02, 3.9, cz + nz * 0.02); sign.rotation.y = Math.atan2(nx, nz); this.scene.add(sign);
+        } else {
+          const sign = new THREE.Mesh(new THREE.BoxGeometry(len / n - 1, 1.1, 0.25), [pbr('metal'), pbr('metal'), pbr('metal'), pbr('metal'), new THREE.MeshStandardMaterial({ map: signTexture(name, sub, col), roughness: 0.6 }), pbr('metal')]);
+          sign.position.set(cx + nx * 0.15, 3.9, cz + nz * 0.15); sign.rotation.y = Math.atan2(nx, nz); sign.castShadow = true; this.scene.add(sign);
+        }
       }
       // awning ledge
       const led = new THREE.Mesh(new THREE.BoxGeometry(nx ? 1.2 : w, 0.25, nx ? d : 1.2), pbr('concrete', { color: 0x777770, key: 'ledge' }));
