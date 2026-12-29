@@ -8,7 +8,7 @@ import { pbr } from '../../render/TextureFactory.js';
 import { Sky } from '../../render/Sky.js';
 import { settings } from '../../core/Settings.js';
 import { CityKit } from '../CityProps.js';
-import { Facades } from '../Facade.js';
+import { FacadeSet } from '../Facade.js';
 import { buildTruck } from '../Props.js';
 import { YeonseoBackdrop } from './YeonseoBackdrop.js';
 import { YeonseoStreet } from './YeonseoStreet.js';
@@ -80,7 +80,7 @@ export class YeonseoCity {
 
   buildings() {
     const C = CITY, k = this.kit; let seed = 3; this.rows = [];
-    k.facades = new Facades(this.game, 'korea');
+    k.facadeSet = new FacadeSet(this.game); k.facades = k.facadeSet.get('korea'); k.batchRoofs = true; let crosses = 0;
     const spans = [[-218, -127], [-113, -47], [-33, 33], [47, 113], [127, 215]];
     for (const [z0, z1] of spans) for (const side of [-1, 1]) {
       let z = z0; const row = [];
@@ -97,23 +97,40 @@ export class YeonseoCity {
       row.forEach((b, i) => {
         // upper-floor tenants with a panel sign on the spandrel under their windows (no AC unit on those floors)
         const fl = Math.floor(b.h / 3); b.signFloors = new Set();
-        if (b.h < 45) for (let f = 2; f < Math.min(fl - 1, 6); f++) if (((b.seed * 31 + f * 17) % 100) < 88 - f * 9) b.signFloors.add(f);   // 3F-6F, thinning out upward
+        // window types per building, as Korean mixed-use blocks are really built: sliding windows, ribbon windows,
+        // large fixed glazing on the commercial lower floors with small residential windows above, curtain walls
+        const t = (b.seed * 5 + 3) % 10;
+        b.fplan = b.h >= 45 ? (b.seed % 2 ? [{ style: 'korCurtain', from: 0, to: fl }] : [{ style: 'korStrip', from: 0, to: 6 }, { style: 'korea', from: 6, to: fl }])
+          : t <= 2 ? [{ style: 'korea', from: 0, to: fl }] : t <= 4 ? [{ style: 'korStrip', from: 0, to: fl }]
+          : t <= 6 ? [{ style: 'korTall', from: 0, to: 5 }, { style: 'korea', from: 5, to: fl }] : t === 7 ? [{ style: 'korTall', from: 0, to: 4 }, { style: 'korPunch', from: 4, to: fl }]
+          : t === 8 ? [{ style: 'korStrip', from: 0, to: 5 }, { style: 'korPunch', from: 5, to: fl }] : b.h >= 24 ? [{ style: 'korCurtain', from: 0, to: fl }] : [{ style: 'korStrip', from: 0, to: fl }];
+        const curtain = b.fplan[0].style === 'korCurtain';
+        b.stair = !curtain && b.h < 45 && b.seed % 10 < 7;
+        b.rooftop = { green: b.h < 45 && (b.seed * 3) % 10 < 6, okt: b.h <= 24 && b.seed % 4 === 1, solar: b.seed % 8 === 3, cross: b.h < 45 && b.h > 18 && b.seed % 17 === 5 && crosses++ < 2,
+          rail: b.seed % 5 === 2 || b.h >= 45, duct: b.seed % 6 === 0 };
+        // big lit tenant boards on steel frames on some roofs, facing the avenue (clinics, academies, halls)
+        if (!b.rooftop.okt && !b.rooftop.solar && !b.rooftop.duct && b.h < 45 && b.seed % 3 === 0) {
+          const BB = [['연서 웨딩홀', '#b0123a', 'heavy'], ['바른 정형외과', '#1d3f8a', 'gothic'], ['대치 수학학원', '#c8141a', 'heavy'], ['튼튼 요양병원', '#1d6a3a', 'dohyeon'], ['한빛 치과', '#00708a', 'gothic'], ['연서 산부인과', '#8a2a6a', 'gothic']];
+          const [name, col, font] = BB[(b.seed >> 1) % BB.length];
+          b.rooftop.billboard = b.seed % 2 ? { name, kind: 'flex', bg: col, fg: '#ffffff', font } : { name, kind: 'channel', bg: '#2a2c2e', fg: '#ffffff', ac: col, font };
+        }
+        if (b.h < 45 && !curtain) for (let f = 2; f < Math.min(fl - 1, 6); f++) if (((b.seed * 31 + f * 17) % 100) < 88 - f * 9) b.signFloors.add(f);   // 3F-6F, thinning out upward
         const faces = [{ n: [-side, 0], startFloor: 2, ac: (f) => (b.signFloors.has(f) ? 0 : 0.14) }];
         for (const [dz, j] of [[-1, i - 1], [1, i + 1]]) {
           const nb = row[j]; const gap = !nb || Math.abs(nb.z - b.z) > (nb.d + b.d) / 2 + 2;
           if (gap) faces.push({ n: [0, dz], startFloor: 1 }); else if (nb.h < b.h - 3) faces.push({ n: [0, dz], minY: nb.h + 1.5 });
         }
-        k.building({ ...b, faces }); this.rows.push({ ...b, side });
+        k.building({ ...b, faces }); this.rows.push({ ...b, side, skip: faces[0].skip });
       });
     }
     // cross-street backdrops & barricade walls closing the side streets
     for (const zc of C.cross) for (const side of [-1, 1]) {
-      k.building({ x: side * 72, z: zc, w: 20, d: 40, h: 30 + (seed++ % 3) * 12, kind: seed % 5, seed, faces: [{ n: [-side, 0], startFloor: 1 }] });
+      k.building({ x: side * 72, z: zc, w: 20, d: 40, h: 30 + (seed++ % 3) * 12, kind: seed % 5, seed, faces: [{ n: [-side, 0], startFloor: 1 }], rooftop: { green: seed % 2 === 0 }, shopSide: [-side, 0] });
     }
     // station plaza building (east) behind the exit, with a set-back
-    k.building({ x: 44, z: 0, w: 26, d: 26, h: 36, kind: 1, seed: 77, shopSide: [-1, 0], faces: [{ n: [-1, 0], startFloor: 2 }, { n: [0, 1], minY: 19.5 }, { n: [0, -1], startFloor: 1 }] });
-    k.building({ x: 44, z: 26, w: 26, d: 14, h: 18, kind: 2, seed: 78, faces: [{ n: [-1, 0], startFloor: 1 }, { n: [0, 1], startFloor: 1 }] });
-    k.facades.build();
+    k.building({ x: 44, z: 0, w: 26, d: 26, h: 36, kind: 1, seed: 77, shopSide: [-1, 0], rooftop: {}, faces: [{ n: [-1, 0], startFloor: 2 }, { n: [0, 1], minY: 19.5 }, { n: [0, -1], startFloor: 1 }] });
+    k.building({ x: 44, z: 26, w: 26, d: 14, h: 18, kind: 2, seed: 78, rooftop: { green: true, okt: true }, shopSide: [-1, 0], faces: [{ n: [-1, 0], startFloor: 1 }, { n: [0, 1], startFloor: 1 }] });
+    k.facadeSet.build(); k.flushRoofs();
   }
 
   streetFurniture() {

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { pbr } from '../render/TextureFactory.js';
 import { tenantSign, signStyleFor } from './korea/Signs.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const facadeCache = new Map();
@@ -71,12 +72,31 @@ const SHOPS = [['365 편의점', '24시간', '#1f6f4a', 0], ['온누리 약국',
   ['황금 족발', '', '#5a2a12', 2], ['다이소마트', '생활용품', '#c8141a', 0], ['연서 정육점', '한우 · 한돈', '#a01a1a', 0], ['연서 커피', 'ESPRESSO BAR', '#1a1a1a', 1]];
 const SHOP_INTERIOR = Object.fromEntries(SHOPS.map((s) => [s[0], s[3]]));
 
+// green urethane waterproofing as it looks after a few summers: recoated patches in a slightly different green,
+// brushed seams, dirt streaks running to the drains, grime along the parapet; or bare weathered concrete
+const roofCache = new Map();
+function roofCoat(green, seed) {
+  const key = `${green}|${seed % 4}`; if (roofCache.has(key)) return roofCache.get(key);
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); let r0 = seed % 4 * 7919 + 17; const r = () => ((r0 = (r0 * 16807) % 2147483647) / 2147483647);
+  const base = green ? [58, 100, 66] : [100, 98, 92]; g.fillStyle = `rgb(${base})`; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 14; i++) { const k = (r() - 0.5) * (green ? 22 : 16); g.fillStyle = `rgba(${base.map((v, j) => Math.round(v + k + (j === 1 && green ? k * 0.4 : 0))).join(',')},0.55)`; g.fillRect(r() * 1024, r() * 1024, 80 + r() * 360, 60 + r() * 300); }
+  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},${r() * 0.05})`; g.fillRect(r() * 1024, r() * 1024, 2 + r() * 8, 2 + r() * 8); }
+  g.strokeStyle = `rgba(0,0,0,0.09)`; g.lineWidth = 3; for (let i = 0; i < 9; i++) { g.beginPath(); const x = r() * 1024; g.moveTo(x, 0); g.lineTo(x + (r() - 0.5) * 60, 1024); g.stroke(); }
+  for (const [cx, cy] of [[60, 60], [964, 964]]) { const gr = g.createRadialGradient(cx, cy, 4, cx, cy, 240); gr.addColorStop(0, 'rgba(40,36,28,0.5)'); gr.addColorStop(1, 'rgba(40,36,28,0)'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 1024); }
+  for (let i = 0; i < 4; i++) { const gr = [g.createLinearGradient(0, 0, 0, 70), g.createLinearGradient(0, 1024, 0, 954), g.createLinearGradient(0, 0, 70, 0), g.createLinearGradient(1024, 0, 954, 0)][i]; gr.addColorStop(0, 'rgba(30,28,22,0.45)'); gr.addColorStop(1, 'rgba(30,28,22,0)'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 1024); }
+  for (let i = 0; i < 30; i++) { g.strokeStyle = `rgba(40,36,30,${0.05 + r() * 0.08})`; g.lineWidth = 2 + r() * 6; g.beginPath(); let x = r() * 1024, y = r() * 1024; g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 80; y += (r() - 0.3) * 60; g.lineTo(x, y); } g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const n = pbr('concrete', { key: 'roofCoatN' });
+  const m = new THREE.MeshStandardMaterial({ map: t, normalMap: n.normalMap, normalScale: new THREE.Vector2(green ? 0.25 : 0.8, green ? 0.25 : 0.8), roughness: green ? 0.55 : 0.92, metalness: 0 });
+  roofCache.set(key, m); return m;
+}
+
 export class CityKit {
   constructor(game) { this.game = game; this.scene = game.renderer.scene; this.world = game.world; this.shopIdx = 0; this.shops = []; }
 
   // Solid city building (exterior only) with facade, storefront band and roof clutter.
   // faces: [{ n: [nx, nz], minY, startFloor }] get 3D windows from this.facades (Facade.js) on a plain wall
-  building({ x, z, w, d, h, kind = 0, shopSide = null, seed = 1, faces = [] }) {
+  building({ x, z, w, d, h, kind = 0, shopSide = null, seed = 1, faces = [], fplan = null, stair = false, rooftop = null }) {
     const tex = facadeTexture(kind, seed), plain = facadeTexture(kind, seed, true);
     const mk = (rx, ry, t = tex) => { const m = new THREE.MeshStandardMaterial({ map: t.clone(), roughness: 0.85, metalness: 0.05 }); m.map.repeat.set(rx, ry); m.map.needsUpdate = true; return m; };
     const roof = pbr('concrete', { color: 0x8a8a86, key: 'cityroof' });
@@ -87,17 +107,30 @@ export class CityKit {
     const korea = this.facades?.style === 'korea';
     const wallMat = (len, hh) => { const [tk, size, tint] = KOREA_WALLS[(kind + seed) % KOREA_WALLS.length];
       return pbr(tk, { repeat: [len / size, hh / size], color: tint, key: `kw${tk}|${len.toFixed(1)}|${hh.toFixed(1)}` }); };
-    const face = (len, n) => (has(...n) ? (korea ? wallMat(len, h) : mk(len / 12, h / 12, plain)) : mk(len / 12, h / 12, tex));
-    const mats = [face(d, [1, 0]), face(d, [-1, 0]), roof, roof, face(w, [0, 1]), face(w, [0, -1])];
+    const curtain = korea && fplan?.some((sg) => sg.style === 'korCurtain');
+    const face = (len, n) => (has(...n) ? (curtain ? pbr('metal', { color: 0x3c4248, key: 'curtainPanel' }) : korea ? wallMat(len, h) : mk(len / 12, h / 12, plain)) : mk(len / 12, h / 12, tex));
+    const roofKorea = korea && rooftop ? roofCoat(rooftop.green, seed) : roof;
+    const mats = [face(d, [1, 0]), face(d, [-1, 0]), roofKorea, roof, face(w, [0, 1]), face(w, [0, -1])];
     const floors = Math.floor(h / 3);
+    const fac = (st) => (this.facadeSet ? this.facadeSet.get(st) : this.facades);
     for (const f of F) {
       const [nx, nz] = f.n, len = nx ? d : w;
-      this.facades.face({ cx: x + nx * w / 2, cz: z + nz * d / 2, nx, nz, len, floors, startFloor: f.startFloor ?? 0, minY: f.minY ?? -1,
-        wall: new THREE.Color(FACADE_WALLS[kind % FACADE_WALLS.length][0]).getHex(), frame: [0x8e9498, 0x3a3e42, 0xc8c8c0, 0x6a5a48][(seed + kind) % 4],
-        lit: 0.03, guard: kind % 2 === 0 ? 0.55 : 0.08, ac: f.ac ?? 0.14 });
+      const plan = fplan && f.plan !== false ? fplan : [{ style: 'korea', from: 0, to: floors }];
+      // stairwell: the last bay of the main face carries the stair's tall window instead of room windows
+      const sBay = stair && f === F[0] && !curtain ? Math.floor((len - 0.8) / 3) - 1 : -1;
+      const skip = sBay >= 0 ? (i) => i === sBay : null; f.skip = skip;
+      for (const sg of plan) {
+        const st = Math.max(f.startFloor ?? 0, sg.from ?? 0), top = Math.min(floors, sg.to ?? floors); if (top <= st) continue;
+        fac(sg.style).face({ cx: x + nx * w / 2, cz: z + nz * d / 2, nx, nz, len, floors: top, startFloor: st, minY: f.minY ?? -1, skip,
+          wall: sg.style === 'korCurtain' ? 0x2c3238 : new THREE.Color(FACADE_WALLS[kind % FACADE_WALLS.length][0]).getHex(), frame: sg.style === 'korCurtain' ? 0x5a6066 : [0x8e9498, 0x3a3e42, 0xc8c8c0, 0x6a5a48][(seed + kind) % 4],
+          lit: 0.03, guard: sg.style === 'korPunch' ? 0.6 : kind % 2 === 0 ? 0.55 : 0.08, ac: sg.style === 'korCurtain' ? 0 : (f.ac ?? 0.14) });
+      }
+      if (sBay >= 0) this.stairWindow(x + nx * w / 2, z + nz * d / 2, nx, nz, len, sBay, Math.max(2, f.startFloor ?? 2), floors);
     }
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); b.position.set(x, h / 2, z); b.castShadow = true; b.receiveShadow = true; this.scene.add(b);
     this.world.addBoxCentered(V(x, h / 2, z), V(w, h, d), { surface: 'concrete', cover: true, walkable: false });
+    if (korea && rooftop) this.koreanRoof({ x, z, w, d, h, seed, shopSide, ...rooftop });
+    else {
     // parapet + rooftop units
     const par = pbr('concrete', { color: 0x9a9890, key: 'cityparapet' });
     for (const [px, pz, sx, sz] of [[0, d / 2, w, 0.3], [0, -d / 2, w, 0.3], [w / 2, 0, 0.3, d], [-w / 2, 0, 0.3, d]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(sx, 1.1, sz), par); p.position.set(x + px, h + 0.55, z + pz); this.scene.add(p); }
@@ -116,6 +149,7 @@ export class CityKit {
       this.scene.add(tank);
     }
     if (seed % 3 === 0) { const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 6, 6), unit); mast.position.set(hx + 1.2, h + 6, hz - 0.9); this.scene.add(mast); }
+    }
     // storefront band facing the avenue
     if (shopSide) {
       const [nx, nz] = shopSide; const len = nx ? d : w; const n = Math.max(1, Math.floor(len / 9));
@@ -165,6 +199,158 @@ export class CityKit {
       led.position.set(x + nx * (w / 2 + 0.6), 4.6, z + nz * (d / 2 + 0.6)); this.scene.add(led);
     }
     return b;
+  }
+
+  // ---------------------------------------------------------------- batching for the many small roof / stair parts
+  _mat(k, f) { this._mc ||= new Map(); if (!this._mc.has(k)) this._mc.set(k, f()); return this._mc.get(k); }
+  _add(geo, mat, x, y, z, ry = 0, rx = 0) {
+    if (rx) geo.rotateX(rx); if (ry) geo.rotateY(ry); geo.translate(x, y, z);
+    if (this.batchRoofs) { this._rb ||= new Map(); if (!this._rb.has(mat)) this._rb.set(mat, []); this._rb.get(mat).push(geo); }
+    else { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; this.scene.add(m); }
+  }
+  // merge the queued parts per material and 120 m cell (so far streets still cull)
+  flushRoofs() {
+    const c = new THREE.Vector3();
+    for (const [mat, list] of this._rb || []) {
+      const cells = new Map();
+      for (const g of list) { g.computeBoundingBox(); g.boundingBox.getCenter(c); const k = `${Math.floor(c.x / 120)},${Math.floor(c.z / 120)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(g); }
+      for (const gs of cells.values()) { const m = new THREE.Mesh(mergeGeometries(gs), mat); m.castShadow = true; m.receiveShadow = true; this.scene.add(m); gs.forEach((g) => g.dispose()); }
+    }
+    this._rb = new Map();
+  }
+  // stairwell window: one tall glazed strip in the end bay, its panes at the half landings (offset half a storey)
+  stairWindow(cx, cz, nx, nz, len, bay, from, floors) {
+    const rot = Math.atan2(nx, nz), m0 = (len - Math.floor((len - 0.8) / 3) * 3) / 2, a = -len / 2 + m0 + (bay + 0.5) * 3;
+    const rx = Math.cos(rot), rz = -Math.sin(rot), x = cx + rx * a, z = cz + rz * a, y0 = from * 3 - 1.2, y1 = floors * 3 - 0.6, H = y1 - y0;
+    if (H < 3) return;
+    const glass = this._mat('stairGlass', () => new THREE.MeshStandardMaterial({ color: 0x2a3238, roughness: 0.08, metalness: 0.7, envMapIntensity: 1.2 }));
+    const alu = this._mat('stairAlu', () => new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.4, metalness: 0.7 }));
+    const trim = pbr('concrete', { color: 0xa8a69e, key: 'stairTrim' });
+    const W = 1.3, o = (dx, dy, dz) => [x + rx * dx + nx * dz, dy, z + rz * dx + nz * dz];
+    this._add(new THREE.PlaneGeometry(W, H), glass, ...o(0, y0 + H / 2, 0.025), rot);
+    for (const sd of [-1, 1]) this._add(new THREE.BoxGeometry(0.16, H + 0.16, 0.16), trim, ...o(sd * (W / 2 + 0.08), y0 + H / 2, 0.08), rot);
+    this._add(new THREE.BoxGeometry(W + 0.32, 0.14, 0.2), trim, ...o(0, y0 - 0.07, 0.1), rot);
+    this._add(new THREE.BoxGeometry(W + 0.32, 0.14, 0.16), trim, ...o(0, y1 + 0.07, 0.08), rot);
+    this._add(new THREE.BoxGeometry(0.05, H, 0.06), alu, ...o(0, y0 + H / 2, 0.05), rot);
+    for (let y = y0 + 0.75; y < y1 - 0.2; y += 1.5) this._add(new THREE.BoxGeometry(W, 0.05, 0.06), alu, ...o(0, y, 0.05), rot);
+  }
+
+  // ---------------------------------------------------------------- Korean rooftop
+  // green urethane waterproofing (or bare concrete), parapet with a coping, a stair head with its door, lift motor
+  // room on the taller blocks, FRP / stainless water tanks, rows of outdoor AC units, dishes and TV masts; on some
+  // low blocks a rooftop room (옥탑방) with a panel roof, pots and a laundry rack; solar panels; a church cross
+  koreanRoof({ x, z, w, d, h, seed, shopSide, okt = false, solar = false, cross = false, billboard = null, rail = false, duct = false }) {
+    let rs = seed * 7919 + 13; const r = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+    const [fx, fz] = shopSide || [-1, 0];        // street side
+    const sgn = r() < 0.5 ? -1 : 1;              // which end the stair head sits at
+    const par = pbr('concrete', { color: 0x9a9890, key: 'cityparapet' }), cap = pbr('concrete', { color: 0xb4b2aa, key: 'roofCap' });
+    const render = pbr('wallConc', { color: 0xe2e0d8, key: 'roofRender' }), steel = pbr('metal', { color: 0x8a9094, key: 'ac' });
+    const S = (k, o) => this._mat(k, () => new THREE.MeshStandardMaterial(o));
+    // parapet 1.0 m with a coping that overhangs both sides
+    for (const [px, pz, sx, sz] of [[0, d / 2 - 0.1, w, 0.2], [0, -d / 2 + 0.1, w, 0.2], [w / 2 - 0.1, 0, 0.2, d - 0.4], [-w / 2 + 0.1, 0, 0.2, d - 0.4]]) {
+      this._add(new THREE.BoxGeometry(sx, 1.0, sz), par, x + px, h + 0.5, z + pz);
+      this._add(new THREE.BoxGeometry(sx + (sx > sz ? 0.06 : 0.3), 0.07, sz + (sz > sx ? 0.06 : 0.3)), cap, x + px, h + 1.035, z + pz);
+    }
+    // local frame: a = across (street -> back), b = along the street
+    const A = fx ? w : d, B = fx ? d : w, P = (a, b, y) => (fx ? [x - fx * a, y, z + b] : [x + b, y, z - fz * a]), ry = fx ? 0 : Math.PI / 2;
+    // stair head at the back corner
+    const hw = 3.4, hd = 3.2, hh = 2.9, ha = A / 2 - 0.2 - hd / 2, hb = sgn * (B / 2 - 0.2 - hw / 2);
+    this._add(new THREE.BoxGeometry(hd, hh, hw), render, ...P(ha, hb, h + hh / 2), ry);
+    this._add(new THREE.BoxGeometry(hd + 0.3, 0.18, hw + 0.3), cap, ...P(ha, hb, h + hh + 0.09), ry);
+    // door on the face toward the roof, with a frame and a small light
+    const door = S('roofDoor', { color: 0x5a6670, roughness: 0.5, metalness: 0.5 });
+    const dB = hb - sgn * (hw / 2 + 0.012);
+    this._add(new THREE.BoxGeometry(0.95, 2.05, 0.04), door, ...P(ha, dB, h + 1.03), ry);
+    this._add(new THREE.BoxGeometry(1.1, 0.07, 0.07), steel, ...P(ha, dB, h + 2.1), ry);
+    this._add(new THREE.BoxGeometry(0.25, 0.12, 0.1), S('roofLamp', { color: 0xf0eee0, emissive: 0x403c30, roughness: 0.3 }), ...P(ha, hb - sgn * (hw / 2 + 0.05), h + 2.45), ry);
+    let topY = h + hh + 0.18;
+    // lift motor room on the taller blocks
+    if (h > 20) { this._add(new THREE.BoxGeometry(2.2, 2.0, 2.2), render, ...P(ha, hb, topY + 1.0), ry); this._add(new THREE.BoxGeometry(2.4, 0.14, 2.4), cap, ...P(ha, hb, topY + 2.07), ry);
+      this._add(new THREE.BoxGeometry(0.9, 0.5, 0.04), S('louvre', { color: 0x6a7074, roughness: 0.6, metalness: 0.4 }), ...P(ha - 1.12, hb, topY + 1.3), ry + Math.PI / 2); topY += 2.14; }
+    // lightning rod + aerial on the highest point
+    this._add(new THREE.CylinderGeometry(0.02, 0.03, 2.2, 5), steel, ...P(ha, hb, topY + 1.1));
+    // water: FRP tank on the stair head roof (low blocks), or a stainless panel tank on a steel stand
+    const frp = S(`frp${seed % 3}`, { color: [0x6ea6c4, 0xe6e4da, 0x5e8fb0][seed % 3], roughness: 0.45, metalness: 0.05 });
+    if (h <= 20) { this._add(new THREE.CylinderGeometry(0.85, 0.85, 1.5, 18), frp, ...P(ha, hb, topY + 0.85)); this._add(new THREE.CylinderGeometry(0.3, 0.3, 0.12, 12), frp, ...P(ha, hb, topY + 1.66));
+      this._add(new THREE.BoxGeometry(1.6, 0.1, 1.6), cap, ...P(ha, hb, topY + 0.05), ry); }
+    else {
+      const ta = ha - hd / 2 - 2.2, tb = hb; const ss = S('stainless', { color: 0xc4c8cc, roughness: 0.32, metalness: 0.85 });
+      for (const [da, db] of [[-0.9, -1.3], [0.9, -1.3], [-0.9, 1.3], [0.9, 1.3]]) this._add(new THREE.BoxGeometry(0.15, 0.6, 0.15), steel, ...P(ta + da, tb + db, h + 0.3), ry);
+      this._add(new THREE.BoxGeometry(2.1, 0.12, 3.0), steel, ...P(ta, tb, h + 0.66), ry);
+      this._add(new THREE.BoxGeometry(2.0, 2.0, 2.9), ss, ...P(ta, tb, h + 1.72), ry);
+      for (let k = -1; k <= 1; k++) this._add(new THREE.BoxGeometry(2.04, 0.04, 0.04), ss, ...P(ta, tb + k, h + 1.72 + 0.5), ry), this._add(new THREE.BoxGeometry(2.04, 0.04, 0.04), ss, ...P(ta, tb + k, h + 1.22), ry);
+    }
+    // outdoor AC units in a row along the back parapet, on two rails, with the pipe trunking to the edge
+    const acn = Math.max(2, Math.min(9, Math.floor((B - hw - 3) / 1.05))), acS = S('acUnit', { color: 0xe2e2dc, roughness: 0.55, metalness: 0.15 }), dark = S('acGrille', { color: 0x1a1a1a, roughness: 0.9 });
+    const a0 = A / 2 - 0.75, bStart = -sgn * (B / 2 - 0.9);
+    for (let i = 0; i < acn; i++) { const b = bStart + sgn * i * 1.05;
+      this._add(new THREE.BoxGeometry(0.34, 0.66, 0.88), acS, ...P(a0, b, h + 0.48), ry);
+      const g = new THREE.CircleGeometry(0.24, 14); this._add(g, dark, ...P(a0 - 0.175, b + 0.1, h + 0.48), fx ? (fx > 0 ? Math.PI / 2 : -Math.PI / 2) : (fz > 0 ? 0 : Math.PI));
+    }
+    for (const db of [-0.3, 0.3]) this._add(new THREE.BoxGeometry(0.08, 0.12, acn * 1.05 + 0.3), steel, ...P(a0 + 0.0, bStart + sgn * (acn - 1) * 0.525 + db * 0, h + 0.1), ry);
+    this._add(new THREE.BoxGeometry(0.12, 0.1, acn * 1.05), S('trunk', { color: 0xd8d6cc, roughness: 0.6 }), ...P(a0 + 0.32, bStart + sgn * (acn - 1) * 0.525, h + 0.85), ry);
+    // dish and TV aerial
+    if (r() < 0.6) { const dg = new THREE.SphereGeometry(0.4, 14, 8, 0, Math.PI * 2, 0, 0.9); dg.rotateX(-1.1); this._add(dg, S('dish', { color: 0xe8e8e4, roughness: 0.5, side: THREE.DoubleSide }), ...P(ha - hd / 2 - 0.6, hb - sgn * 1.2, h + 1.25), ry + 0.6);
+      this._add(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 6), steel, ...P(ha - hd / 2 - 0.6, hb - sgn * 1.2, h + 0.55)); }
+    if (r() < 0.5) { const ma = A / 2 - 2.6, mb = -sgn * (B / 2 - 1.0); this._add(new THREE.CylinderGeometry(0.03, 0.04, 4.5, 6), steel, ...P(ma, mb, h + 2.25));
+      for (const yy of [3.4, 4.0]) { this._add(new THREE.BoxGeometry(0.03, 0.03, 1.6), steel, ...P(ma, mb, h + yy), ry); for (let k = -3; k <= 3; k++) this._add(new THREE.BoxGeometry(0.02, 0.02, 0.5 - Math.abs(k) * 0.05), steel, ...P(ma, mb + k * 0.21, h + yy), ry + Math.PI / 2); } }
+    // roof drains at two corners
+    for (const [da, db] of [[A / 2 - 0.45, B / 2 - 0.45], [-(A / 2 - 0.45), -(B / 2 - 0.45)]]) this._add(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 10), dark, ...P(da, db, h + 0.02));
+    // safety rail on the coping (newer blocks)
+    if (rail) for (const [px, pz, L, along] of [[0, d / 2 - 0.1, w, 1], [0, -d / 2 + 0.1, w, 1], [w / 2 - 0.1, 0, d, 0], [-w / 2 + 0.1, 0, d, 0]]) {
+      for (const yy of [1.55, 2.1]) { const g = new THREE.CylinderGeometry(0.025, 0.025, L, 6); if (along) g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2); this._add(g, steel, x + px, h + yy, z + pz); }
+      for (let t = -L / 2 + 0.2; t <= L / 2 - 0.2; t += 1.6) this._add(new THREE.BoxGeometry(0.05, 1.1, 0.05), steel, x + px + (along ? t : 0), h + 1.6, z + pz + (along ? 0 : t));
+    }
+    // second row of outdoor units along a side parapet, and a panel storage shed
+    { const n2 = Math.max(2, Math.min(8, Math.floor((A - hd - 4) / 1.05))), b2 = -sgn * (B / 2 - 0.75);
+      for (let i = 0; i < n2; i++) { const a = A / 2 - 0.4 - hd - 1.2 - i * 1.05; this._add(new THREE.BoxGeometry(0.88, 0.66, 0.34), acS, ...P(a, b2, h + 0.48), ry);
+        const g = new THREE.CircleGeometry(0.24, 14); this._add(g, dark, ...P(a + 0.1, b2 + sgn * 0.175, h + 0.48), fx ? (sgn > 0 ? 0 : Math.PI) : (sgn > 0 ? Math.PI / 2 : -Math.PI / 2)); } }
+    if (!okt && r() < 0.6) { const sa = 0, sb = sgn * (B / 2 - 2.0); const sh = S('shed', { color: 0xdcdcd4, roughness: 0.6, metalness: 0.2 });
+      this._add(new THREE.BoxGeometry(2.0, 2.2, 2.6), sh, ...P(sa, sb, h + 1.1), ry); this._add(new THREE.BoxGeometry(2.2, 0.08, 2.8), S('shedRoof', { color: 0x8a9094, roughness: 0.5, metalness: 0.5 }), ...P(sa, sb, h + 2.24), ry);
+      this._add(new THREE.BoxGeometry(0.04, 1.9, 0.9), door, ...P(sa - 1.02, sb, h + 0.95), ry); }
+    // kitchen exhaust from the ground-floor restaurant: galvanised duct across the roof to a rain cap
+    if (duct) { const galv = S('galv', { color: 0xaab0b4, roughness: 0.35, metalness: 0.8 }), db = -sgn * (B / 4);
+      const g1 = new THREE.CylinderGeometry(0.22, 0.22, 5, 12); g1.rotateZ(Math.PI / 2); this._add(g1, galv, ...P(-A / 2 + 3.0, db, h + 1.3), ry);
+      this._add(new THREE.CylinderGeometry(0.22, 0.22, 2.0, 12), galv, ...P(-A / 2 + 5.5, db, h + 2.1));
+      this._add(new THREE.ConeGeometry(0.42, 0.3, 12), galv, ...P(-A / 2 + 5.5, db, h + 3.35));
+      for (const da of [-A / 2 + 1.5, -A / 2 + 4.5]) this._add(new THREE.BoxGeometry(0.08, 1.1, 0.5), steel, ...P(da, db, h + 0.55), ry); }
+    // rooftop billboard on a steel frame at the street edge, facing the avenue
+    if (billboard) {
+      const bw = Math.min(B - 6, 11), bh = 2.4, ba = -A / 2 + 1.6, bb = sgn * -1.5, base = h + 1.6;
+      const sg = tenantSign(billboard, bw, bh, { lit: true }); const [sx0, , sz0] = P(ba - 0.2, bb, 0); sg.position.set(sx0, base + bh / 2, sz0);
+      sg.rotation.y = fx ? (fx > 0 ? Math.PI / 2 : -Math.PI / 2) : (fz > 0 ? 0 : Math.PI); this.scene.add(sg);
+      for (let t = -bw / 2 + 0.4; t <= bw / 2 - 0.3; t += (bw - 0.7) / 3) { this._add(new THREE.BoxGeometry(0.16, base + bh - h, 0.16), steel, ...P(ba + 0.1, bb + t, h + (base + bh - h) / 2), ry);
+        const br = new THREE.BoxGeometry(0.08, 2.4, 0.08); br.rotateZ(0.6); this._add(br, steel, ...P(ba + 0.85, bb + t, h + 1.0), ry); this._add(new THREE.BoxGeometry(1.6, 0.1, 0.12), steel, ...P(ba + 0.8, bb + t, h + 0.05), ry); }
+      this._add(new THREE.BoxGeometry(0.12, 0.12, bw), steel, ...P(ba + 0.1, bb, base - 0.05), ry); this._add(new THREE.BoxGeometry(0.12, 0.12, bw), steel, ...P(ba + 0.1, bb, base + bh), ry);
+    }
+    // rooftop room (옥탑방) on the street-side half: rendered block, sandwich-panel roof, window, door, pots, laundry
+    if (okt) {
+      const oa = -A / 2 + 3.0, ob = sgn * (B / 2 - 3.4), ow = 5.2, od = 3.6, oh = 2.5;
+      this._add(new THREE.BoxGeometry(od, oh, ow), render, ...P(oa, ob, h + oh / 2), ry);
+      const pc = S(`panel${seed % 3}`, { color: [0x2f5f9a, 0x3a7a4a, 0xc8642a][seed % 3], roughness: 0.55, metalness: 0.3 });
+      this._add(new THREE.BoxGeometry(od + 0.6, 0.1, ow + 0.6), pc, ...P(oa, ob, h + oh + 0.18), ry, 0);
+      const glass = S('oktGlass', { color: 0x30383e, roughness: 0.1, metalness: 0.6 });
+      this._add(new THREE.BoxGeometry(0.04, 1.0, 1.4), glass, ...P(oa + od / 2 + 0.01, ob, h + 1.5), ry);
+      this._add(new THREE.BoxGeometry(0.06, 1.1, 1.5), steel, ...P(oa + od / 2 - 0.01, ob, h + 1.5), ry);
+      this._add(new THREE.BoxGeometry(0.85, 2.0, 0.04), door, ...P(oa + 0.6, ob - sgn * (ow / 2 + 0.01), h + 1.0), ry);
+      const pot = S('pot', { color: 0x7a4a2a, roughness: 0.8 }), leaf = S('leaf', { color: 0x3c6a2e, roughness: 0.85 });
+      for (let k = 0; k < 4; k++) { const pa = oa + od / 2 + 0.5, pb = ob - ow / 2 + 0.6 + k * 1.1; this._add(new THREE.CylinderGeometry(0.22, 0.17, 0.35, 10), pot, ...P(pa, pb, h + 0.175)); this._add(new THREE.IcosahedronGeometry(0.28, 1), leaf, ...P(pa, pb, h + 0.55)); }
+      // laundry rack: two posts, a line, a few hanging cloths
+      const la = oa + od / 2 + 1.6; for (const db of [-1.1, 1.1]) this._add(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 6), steel, ...P(la, ob + db, h + 0.8));
+      this._add(new THREE.BoxGeometry(0.02, 0.02, 2.2), steel, ...P(la, ob, h + 1.58), ry);
+      const cl = [0xd8d4c8, 0x4a5a7a, 0xb84a3a, 0xe8e2c8]; for (let k = 0; k < 4; k++) this._add(new THREE.PlaneGeometry(0.42, 0.62), S(`cloth${k}`, { color: cl[k], roughness: 0.95, side: THREE.DoubleSide }), ...P(la, ob - 0.8 + k * 0.52, h + 1.26), ry + Math.PI / 2);
+    }
+    // solar panels on a raked steel frame, facing south (-z)
+    if (solar) {
+      const pv = S('pv', { color: 0x1c2638, roughness: 0.25, metalness: 0.6 });
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const [px, , pz] = P(-A / 2 + 1.8 + j * 2.2, (i - 1.5) * 1.1 - sgn * B / 5, 0);
+        this._add(new THREE.BoxGeometry(1.0, 0.04, 1.65), pv, px, h + 0.75, pz, 0, -0.45); this._add(new THREE.BoxGeometry(0.05, 1.0, 0.05), steel, px, h + 0.5, pz + 0.6); this._add(new THREE.BoxGeometry(0.05, 0.5, 0.05), steel, px, h + 0.25, pz - 0.6); }
+    }
+    // church cross on the stair head: steel post, red-lit cross
+    if (cross) {
+      const red = S('crossRed', { color: 0xd01818, emissive: 0xc01010, emissiveIntensity: 0.7, roughness: 0.4 });
+      this._add(new THREE.BoxGeometry(0.22, 4.6, 0.22), red, ...P(ha, hb, topY + 2.3), ry); this._add(new THREE.BoxGeometry(0.22, 0.22, 2.2), red, ...P(ha, hb, topY + 3.3), ry);
+    }
   }
 
   // Sedan / SUV (original generic shapes). rotY in radians; collider is axis-aligned (approx).

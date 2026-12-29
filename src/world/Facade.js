@@ -79,12 +79,12 @@ function railTex() {
   _rail = new THREE.CanvasTexture(c); return _rail;
 }
 // window centres on a face, in the same layout face() uses: [{ x, y, z, i, f }]
-export function windowSlots({ cx, cz, nx, nz, len, floors, y0 = 0, startFloor = 1, minY = -1 }, style) {
+export function windowSlots({ cx, cz, nx, nz, len, floors, y0 = 0, startFloor = 1, minY = -1, skip = null }, style) {
   const S = typeof style === 'string' ? STYLES[style] : style, rot = Math.atan2(nx, nz), rx = Math.cos(rot), rz = -Math.sin(rot);
   const nb = Math.floor((len - 0.8) / S.bay), out = []; if (nb < 1) return out;
   const m0 = (len - nb * S.bay) / 2;
   for (let f = startFloor; f < floors; f++) { const wy = y0 + f * S.floorH + S.sill + S.h / 2; if (wy < minY) continue;
-    for (let i = 0; i < nb; i++) { const a = -len / 2 + m0 + (i + 0.5) * S.bay; out.push({ x: cx + rx * a, y: wy, z: cz + rz * a, i, f, rot }); } }
+    for (let i = 0; i < nb; i++) { if (skip?.(i, f)) continue; const a = -len / 2 + m0 + (i + 0.5) * S.bay; out.push({ x: cx + rx * a, y: wy, z: cz + rz * a, i, f, rot }); } }
   return out;
 }
 
@@ -94,6 +94,25 @@ STYLES.aptN = { ...STYLES.korea, bay: 3.4, floorH: 2.8, w: 1.4, h: 1.1, sill: 1.
 STYLES.villa = { ...STYLES.korea, bay: 3.2, floorH: 2.8, w: 1.5, h: 1.25, sill: 1.0, band: 0.16, bandOut: 0.05 };     // 다세대 villa
 STYLES.school = { ...STYLES.korea, bay: 3.6, floorH: 3.4, w: 3.0, h: 1.9, sill: 0.9, band: 0.3, bandOut: 0.1 };
 STYLES.commercial = { ...STYLES.korea, bay: 3.0, floorH: 3.3, w: 2.5, h: 1.8, sill: 0.9, band: 0.24, bandOut: 0.08 };
+// Korean mixed-use variants (all on the 3 m storey so the spandrel signs line up):
+// ribbon window (띠창): the panes of neighbouring bays run together between a concrete head and sill band
+STYLES.korStrip = { ...STYLES.korea, w: 3.0, h: 1.5, sill: 0.95, band: 0.3, bandOut: 0.05, roomPad: 0.1,
+  parts: (S) => { const p = STYLES.korea.parts(S); delete p.guard;
+    return { ...p, reveal: { geo: merge([box(S.bay + 0.01, 0.12, 0.14, 0, S.h / 2 + 0.06, 0.07), box(S.bay + 0.01, 0.14, 0.2, 0, -S.h / 2 - 0.07, 0.1)]), mat: 'trim' },
+      sill: { geo: box(0.02, 0.02, 0.02, 0, 0, 0), mat: 'trim' },
+      frame: { geo: merge([...frame(S.w / 2, S.h, 0.05, 0.05, 0.035, 1, 1).map((g) => g.translate(-S.w / 4, 0, 0)), ...frame(S.w / 2, S.h, 0.05, 0.05, 0.075, 1, 1).map((g) => g.translate(S.w / 4, 0, 0)), box(0.09, S.h, 0.08, S.w / 2, 0, 0.04)]), mat: 'alu' } }; } };
+// shopfront-size fixed glazing with a transom bar (clinics, academies, offices on the lower floors)
+STYLES.korTall = { ...STYLES.korea, w: 2.5, h: 1.95, sill: 0.7,
+  parts: (S) => { const p = STYLES.korea.parts(S); delete p.guard;
+    return { ...p, frame: { geo: merge([...frame(S.w, S.h, 0.07, 0.07, 0.04, 2, 1), box(S.w, 0.06, 0.06, 0, S.h / 2 - 0.55, 0.04)]), mat: 'alu' } }; } };
+// small punched windows (the residential floors on top)
+STYLES.korPunch = { ...STYLES.korea, w: 1.35, h: 1.25, sill: 1.05, band: 0.18 };
+// glass curtain wall on the storey grid, dark spandrel band at each slab
+STYLES.korCurtain = { bay: 1.5, floorH: 3, w: 1.46, h: 2.45, sill: 0.3, band: 0.5, bandOut: 0.03, roomPad: 4, roomDepth: 8,
+  parts: (S) => ({
+    frame: { geo: merge([box(0.06, S.h + 0.55, 0.12, -S.bay / 2, 0, 0.06), box(S.bay, 0.06, 0.1, 0, S.h / 2 + 0.25, 0.05)]), mat: 'alu' },
+    glass: { geo: windowPlane(0.02), mat: 'glass', scale: [S.w, S.h] },
+  }) };
 // glass curtain wall: full-height panels between thin mullions; rooms are wide (pad) so neighbouring panels
 // look into one continuous open-plan floor
 STYLES.office = { bay: 1.5, floorH: 3.8, w: 1.44, h: 3.25, sill: 0.3, band: 0.55, bandOut: 0.04, roomPad: 4, roomDepth: 9,

@@ -207,15 +207,16 @@ export class YeonseoStreet {
       if (floors >= 3) board(1, 5.23, 0.9);                                   // 2F, between the shop sign ledge and the 3F windows
       for (const f of b.signFloors || []) board(f, f * 3 + 0.17, 0.85);
       // vinyl lettering on the 3F-5F windows
-      const p = { cx: wallX, cz: b.z, nx, nz: 0, len, floors, startFloor: 2 };
-      const slots = windowSlots(p, 'korea'); const byFloor = new Map();
+      const slots = (b.fplan || [{ style: 'korea', from: 0, to: floors }]).filter((sg) => sg.style !== 'korCurtain')
+        .flatMap((sg) => windowSlots({ cx: wallX, cz: b.z, nx, nz: 0, len, floors: Math.min(floors, sg.to), startFloor: Math.max(2, sg.from), skip: b.skip }, sg.style).map((sl) => ({ ...sl, st: sg.style })));
+      const byFloor = new Map();
       for (const sl of slots) { if (sl.f > 7) continue; if (!byFloor.has(sl.f)) byFloor.set(sl.f, []); byFloor.get(sl.f).push(sl); }
       for (const [fl, list] of byFloor) {
         if (!tenantOf.has(fl) || r() > 0.55) continue;   // window film carries the same tenant as that floor's board
         const [text, color] = tenantOf.get(fl);
         const n = Math.min(list.length, 1 + Math.floor(r() * 3)), i0 = Math.floor(r() * (list.length - n + 1));
         for (let i = i0; i < i0 + n; i++) {
-          const sl = list[i]; const l = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05), windowSheet(text, color));
+          const sl = list[i]; if (sl.st === 'korPunch') continue; const l = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05), windowSheet(text, color));
           l.position.set(sl.x + nx * 0.036, sl.y, sl.z); l.rotation.y = sl.rot; this.B.addObject(l);
         }
       }
