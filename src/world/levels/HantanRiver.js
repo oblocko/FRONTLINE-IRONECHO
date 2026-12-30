@@ -12,6 +12,7 @@ import { Weather } from '../../render/Effects.js';
 import { settings } from '../../core/Settings.js';
 import { buildTruck } from '../Props.js';
 import { wreck } from '../../render/Destruction.js';
+import { farmHeight, farmReject, buildFarm } from './HantanFarm.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -34,7 +35,7 @@ export const RIVER = {
 };
 
 // ---- terrain height ----
-function heightAt(x, z) {
+function baseHeight(x, z) {
   const R = RIVER; const az = Math.abs(z);
   let h = (fbm(x * 0.03, z * 0.03) - 0.5) * 1.6;
   h += smooth(-20, -70, z) * (2.5 + fbm(x * 0.02 + 9, z * 0.02) * 4);             // north bank rises into wooded hills
@@ -53,6 +54,7 @@ function heightAt(x, z) {
   }
   return h;
 }
+const heightAt = farmHeight(baseHeight);
 
 export class HantanRiver {
   constructor(game) { this.game = game; this.flares = []; this.flashT = 2; this.thermal = 0; }
@@ -70,6 +72,7 @@ export class HantanRiver {
     this.southLine();
     this.hamlet();
     this.northBank();
+    buildFarm(this);
     this.nature();
     this.riverBlockers();
     this.truck = buildTruck(); g.renderer.scene.add(this.truck);
@@ -171,14 +174,29 @@ export class HantanRiver {
     const span = (z0, z1, parent) => {
       const len = z1 - z0, cz = (z0 + z1) / 2;
       const deck = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2, 0.7, len), conc); deck.position.set(0, B.deck - 0.35, cz); deck.castShadow = deck.receiveShadow = true; parent.add(deck);
-      const girder = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2 - 1.2, 1.1, len), dark); girder.position.set(0, B.deck - 1.25, cz); girder.castShadow = true; parent.add(girder);
-      for (const s of [-1, 1]) {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, len), dark); curb.position.set(s * (B.half - 0.25), B.deck + 0.175, cz); parent.add(curb);
-        for (let z = z0 + 1; z < z1; z += 2) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.75, 0.08), rail); post.position.set(s * (B.half - 0.2), B.deck + 0.72, z); parent.add(post); }
-        for (const y of [0.75, 1.1]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, len), rail); bar.position.set(s * (B.half - 0.2), B.deck + y, cz); parent.add(bar); }
+      // four precast I-girders with a cross diaphragm every 5 m (a plain slab-on-girder river bridge)
+      for (const gx of [-3.0, -1.0, 1.0, 3.0]) {
+        const web = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.2, len - 0.02), dark); web.position.set(gx, B.deck - 1.3, cz); web.castShadow = true; parent.add(web);
+        const fl = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, len - 0.02), dark); fl.position.set(gx, B.deck - 1.83, cz); parent.add(fl);
       }
-      // lane markings
-      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, len), new THREE.MeshStandardMaterial({ color: 0xc9a43a, roughness: 0.6 })); line.rotation.x = -Math.PI / 2; line.position.set(0, B.deck + 0.012, cz); parent.add(line);
+      for (let z = z0 + 2.5; z < z1 - 1; z += 5) { const di = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.8, 0.2), dark); di.position.set(0, B.deck - 1.15, z); parent.add(di); }
+      for (const s of [-1, 1]) {
+        // concrete parapet (vertical-face barrier) with a galvanised rail on short posts on top
+        const par = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, len - 0.04), conc); par.position.set(s * (B.half - 0.21), B.deck + 0.425, cz); par.castShadow = true; parent.add(par);
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, len - 0.04), conc); lip.position.set(s * (B.half - 0.2), B.deck + 0.88, cz); parent.add(lip);
+        for (let z = z0 + 1; z < z1; z += 2) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), rail); post.position.set(s * (B.half - 0.2), B.deck + 1.06, z); parent.add(post); }
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len - 0.04, 8), rail); bar.rotation.x = Math.PI / 2; bar.position.set(s * (B.half - 0.2), B.deck + 1.2, cz); parent.add(bar);
+        // edge cantilever (the deck sticks out past the outer girder) and drip line
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.25, len - 0.04), dark); edge.position.set(s * (B.half + 0.02), B.deck - 0.6, cz); parent.add(edge);
+        // drain scuppers through the parapet foot
+        for (let z = z0 + 2.5; z < z1 - 1; z += 5) { const sc = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 0.3), new THREE.MeshStandardMaterial({ color: 0x101010 })); sc.position.set(s * (B.half - 0.435), B.deck + 0.06, z); parent.add(sc); }
+        // white edge line
+        const el = new THREE.Mesh(new THREE.PlaneGeometry(0.15, len - 0.1), new THREE.MeshStandardMaterial({ color: 0xd8d8d0, roughness: 0.6 })); el.rotation.x = -Math.PI / 2; el.position.set(s * (B.half - 0.75), B.deck + 0.012, cz); parent.add(el);
+      }
+      // centre line: double yellow (no overtaking on the bridge)
+      for (const s of [-1, 1]) { const line = new THREE.Mesh(new THREE.PlaneGeometry(0.12, len - 0.1), new THREE.MeshStandardMaterial({ color: 0xc9a43a, roughness: 0.6 })); line.rotation.x = -Math.PI / 2; line.position.set(s * 0.11, B.deck + 0.012, cz); parent.add(line); }
+      // expansion joint at the span end
+      const jt = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2 - 0.9, 0.02, 0.18), new THREE.MeshStandardMaterial({ color: 0x3a3c3e, metalness: 0.7, roughness: 0.4 })); jt.position.set(0, B.deck + 0.005, z1 - 0.09); parent.add(jt);
       const cols = [w.addBox(V(-B.half, B.deck - 0.7, z0), V(B.half, B.deck, z1), { surface: 'concrete', cover: false })];
       for (const s of [-1, 1]) cols.push(w.addBox(V(s > 0 ? B.half - 0.45 : -B.half, B.deck, z0), V(s > 0 ? B.half : -B.half + 0.45, B.deck + 1.15, z1), { surface: 'metal', cover: false }));
       return cols;
@@ -192,8 +210,11 @@ export class HantanRiver {
     for (let i = 0; i < 4; i++) { const piece = new THREE.Group(); mid.add(piece); this.bridgeCols.mid.push(...span(cuts[i], cuts[i + 1], piece)); this.midPieces.push({ g: piece, z0: cuts[i], z1: cuts[i + 1] }); }
     // piers
     for (const z of [-10, 10]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2 - 1, 6, 1.6), dark); pier.position.set(0, B.deck - 4.6, z); pier.castShadow = true; scene.add(pier);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2 + 0.6, 0.5, 2.2), conc); cap.position.set(0, B.deck - 1.95, z); scene.add(cap);
+      // two round columns on a footing, a hammerhead cap beam; a scour line where the river runs
+      for (const x of [-2.4, 2.4]) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 6.4, 20), dark); col.position.set(x, B.deck - 5.2, z); col.castShadow = true; scene.add(col);
+        const stain = new THREE.Mesh(new THREE.CylinderGeometry(0.765, 0.765, 0.5, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a2a26, roughness: 0.9 })); stain.position.set(x, RIVER.water + 0.25, z); scene.add(stain); }
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2 + 0.4, 0.9, 1.9), conc); cap.position.set(0, B.deck - 2.35, z); cap.castShadow = true; scene.add(cap);
+      for (const gx of [-3.0, -1.0, 1.0, 3.0]) { const brg = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.5), new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.8 })); brg.position.set(gx, B.deck - 1.87, z); scene.add(brg); }
     }
     // abutment walls where the embankment meets the deck
     for (const z of [-20, 20]) { const ab = new THREE.Mesh(new THREE.BoxGeometry(B.half * 2 + 1, 4, 3), dark); ab.position.set(0, B.deck - 2.6, z); ab.castShadow = true; scene.add(ab); }
@@ -202,6 +223,8 @@ export class HantanRiver {
       const zz = z + s * 4; const host = Math.abs(zz) < B.mid[1] ? this.midPieces.find((pc) => zz >= pc.z0 && zz < pc.z1).g : scene;   // poles on the middle span go down with it
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 6, 8), rail); pole.position.set(s * (B.half - 0.2), B.deck + 3, zz); host.add(pole);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.15), rail); arm.position.set(s * (B.half - 0.75), B.deck + 5.95, zz); host.add(arm);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.26), rail); head.position.set(s * (B.half - 1.35), B.deck + 5.9, zz); host.add(head);
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.18), new THREE.MeshStandardMaterial({ color: 0x3a3a36, roughness: 0.2 })); lens.rotation.x = Math.PI / 2; lens.position.set(s * (B.half - 1.35), B.deck + 5.835, zz); host.add(lens);
     }
     p.sign(-7, 31, '한탄대교', { sub: 'HANTAN BRIDGE · 중량 40t', bg: '#1e4c7a', rotY: Math.PI, w: 2.6, h: 0.9, height: 2.2 });
     // abandoned cars on the bridge (cover for the enemy rush)
@@ -263,6 +286,7 @@ export class HantanRiver {
       { x: -19, z: 128, w: 10, d: 7, doors: [{ side: 'e', at: 1, width: 1.2 }], windows: [{ side: 'n', at: -2, width: 1.6 }, { side: 's', at: 2, width: 1.6 }] },
       { x: 19, z: 138, w: 8, d: 6, doors: [{ side: 'w', at: 0, width: 1.2 }], windows: [{ side: 'n', at: 0, width: 1.4 }] },
     ];
+    this.houseSpecs = houses;
     this.houses = houses.map((h, i) => p.building({ ...h, h: 2.8, wall: walls[i % 3], roof: 'hip', roofColor: roofs[i % 3], roofHeight: 1.4 }));
     const blk = pbr('concrete', { color: 0x9c988c, key: 'blk3' });
     for (const [x, z, len, rot] of [[12, 86, 8, 1], [-10, 96, 7, 1], [12, 106, 6, 1], [-11, 122, 9, 1], [12, 133, 7, 1], [25, 75, 8, 0], [-22, 84, 6, 0]]) {
@@ -299,12 +323,12 @@ export class HantanRiver {
     const nearRoad = (x, z) => Math.abs(x) < 9 || (Math.abs(z - 70) < 6 && x > 0) || (Math.abs(z - 115) < 7 && x < 0);
     const pines = [];
     for (let i = 0; i < 260; i++) { const x = rnd(-160, 160), z = rnd(-120, -42); if (!nearRoad(x, z) && !(Math.abs(x + 20) < 45 && z > -60)) pines.push({ x, z, s: rnd(0.9, 1.6), collide: z > -70 }); }
-    for (let i = 0; i < 160; i++) { const x = rnd(-160, 160), z = rnd(45, 200); if (!nearRoad(x, z) && !(Math.abs(x) < 32 && z > 70 && z < 145) && !(Math.abs(x) < 20 && z > 140)) pines.push({ x, z, s: rnd(0.8, 1.3) }); }
+    for (let i = 0; i < 160; i++) { const x = rnd(-160, 160), z = rnd(45, 200); if (!nearRoad(x, z) && !farmReject(x, z, 4) && !(Math.abs(x) < 32 && z > 70 && z < 145) && !(Math.abs(x) < 20 && z > 140)) pines.push({ x, z, s: rnd(0.8, 1.3) }); }
     p.pineForest(pines);
-    p.bareTrees([[-40, 30], [42, 28], [-62, 26], [60, 30], [25, 60], [-26, 62], [30, 118], [-30, 140], [-45, -24], [48, -26], [-80, -25], [85, 24]].map(([x, z]) => ({ x, z, s: rnd(0.8, 1.2) })));
+    p.bareTrees([[-40, 30], [42, 28], [-62, 26], [60, 30], [25, 60], [-26, 62], [30, 118], [-30, 140], [10.5, 94.5], [-45, -24], [48, -26], [-80, -25], [85, 24]].map(([x, z]) => ({ x, z, s: rnd(0.8, 1.2) })));
     const rocks = []; for (let i = 0; i < 70; i++) { const x = rnd(-150, 150), z = (Math.random() < 0.5 ? -1 : 1) * rnd(17, 24); if (Math.abs(x) > 12) rocks.push({ x, z, r: rnd(0.4, 1.2) }); }
-    p.rocks(rocks);
-    p.grassTufts(Math.floor(3500 * ({ low: 0.3, medium: 0.6, high: 1 }[settings.data.graphics.effects] ?? 1)), { minX: -150, maxX: 150, minZ: 22, maxZ: 190, reject: (x, z) => nearRoad(x, z) }, this.hf);
+    p.rocks(rocks, { color: 0x5c5850, key: 'wetrock' });
+    p.grassTufts(Math.floor(3500 * ({ low: 0.3, medium: 0.6, high: 1 }[settings.data.graphics.effects] ?? 1)), { minX: -150, maxX: 150, minZ: 22, maxZ: 190, reject: (x, z) => nearRoad(x, z) || farmReject(x, z, 0.5) }, this.hf);
   }
 
   // keep everyone out of the deep channel: invisible walls along both banks
