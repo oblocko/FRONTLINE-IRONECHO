@@ -489,8 +489,8 @@ export class Props {
       this.world.addBoxCentered(V(pt.x, gy + 2, pt.z), V(0.4 * s, 4, 0.4 * s), { surface: 'wood', walkable: false });
     });
   }
-  rocks(points) {
-    const mat = pbr('rock', { repeat: [1, 1] });
+  rocks(points, { color, key } = {}) {
+    const mat = color ? pbr('rock', { repeat: [1, 1], color, key }) : pbr('rock', { repeat: [1, 1] });
     for (const pt of points) {
       const g = new THREE.IcosahedronGeometry(pt.r ?? 0.8, 1); const p = g.attributes.position;
       // displace by position, not vertex index: the icosahedron's faces don't share vertices, so an index-based
@@ -678,18 +678,17 @@ function realTruckMeshes() {
     src.traverse((o) => {
       if (!o.isMesh) return;
       const geo = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-      const pos = geo.attributes.position, keep = []; const c = new THREE.Vector3(), v = new THREE.Vector3();
+      const pos = geo.attributes.position, keep = [], tarp = []; const c = new THREE.Vector3(), v = new THREE.Vector3();
       for (let t = 0; t < pos.count; t += 3) {
         c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, t + k)); c.divideScalar(3);
-        if (c.y > 2.3 * TRUCK_S && c.z < 1.45 * TRUCK_S + 0.1) continue;     // tarp over the bed
-        keep.push(t);
+        (c.y > 2.3 * TRUCK_S && c.z < 1.45 * TRUCK_S + 0.1 ? tarp : keep).push(t);     // the model's own tarp over the bed, kept apart
       }
-      const out = new THREE.BufferGeometry();
-      for (const [name, a] of Object.entries(geo.attributes)) { const arr = new a.array.constructor(keep.length * 3 * a.itemSize); keep.forEach((t, i) => { for (let k = 0; k < 3; k++) for (let j = 0; j < a.itemSize; j++) arr[(i * 3 + k) * a.itemSize + j] = a.getComponent(t + k, j); }); out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized)); }
-      truckGeo.push({ geo: out, mat: o.material });
+      const pick = (list) => { const out = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(geo.attributes)) { const arr = new a.array.constructor(list.length * 3 * a.itemSize); list.forEach((t, i) => { for (let k = 0; k < 3; k++) for (let j = 0; j < a.itemSize; j++) arr[(i * 3 + k) * a.itemSize + j] = a.getComponent(t + k, j); }); out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized)); } return out; };
+      truckGeo.push({ geo: pick(keep), mat: o.material }); if (tarp.length) truckGeo.push({ geo: pick(tarp), mat: o.material, tarp: true });
     });
   }
-  return truckGeo.map(({ geo, mat }) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m; });
+  return truckGeo.map(({ geo, mat, tarp }) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; if (tarp) { m.userData.tarp = true; m.material = mat.clone(); m.material.side = THREE.DoubleSide; } return m; });
 }
 
 function finishRealTruck(g, meshes, canopy) {
@@ -700,11 +699,9 @@ function finishRealTruck(g, meshes, canopy) {
     // legs down to the bed floor (≈1.32)
     for (const dz of [-1.8, 0, 1.8]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), b.material); leg.position.set(s * 0.8, 1.505, -1.35 + dz); g.add(leg); } }
   // roof tarp on hoops with the sides rolled up (open view out for passengers)
-  const canGeo = new THREE.CylinderGeometry(1.08, 1.08, 4.7, 16, 1, true, Math.PI * 0.26, Math.PI * 0.48); canGeo.rotateX(Math.PI / 2); canGeo.rotateZ(Math.PI / 2);
-  const can = new THREE.Mesh(canGeo, canvasMat); can.position.set(0, 1.95, -1.4); can.scale.set(1, 1.1, 1); can.material.side = THREE.DoubleSide; can.castShadow = true; can.visible = canopy; g.add(can);
-  for (const s of [-1, 1]) { const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 4.7, 8), canvasMat); roll.rotation.x = Math.PI / 2; roll.position.set(s * 0.73, 2.85, -1.4); roll.visible = canopy; g.add(roll); }
-  const hoopMat = new THREE.MeshStandardMaterial({ color: 0x2a2c26, roughness: 0.6, metalness: 0.5 });
-  for (let i = 0; i < 4; i++) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.025, 4, 18, Math.PI), hoopMat); hoop.position.set(0, 1.95, -3.5 + i * 1.4); hoop.scale.set(1, 1.1, 1); hoop.visible = canopy; g.add(hoop); }
+  // the model's own tarp over the bed (shown with canopy, removed without)
+  for (const m of meshes) if (m.userData.tarp) { m.visible = canopy; if (!canopy) g.remove(m); }
+  void canvasMat;
   g.userData.wheels = [];
   for (const s of [-1, 1]) g.userData['headlight' + s] = null;
   const lamp = new THREE.PointLight(0xffc890, 2.2, 5.5, 2); lamp.position.set(0, 2.55, -1.2); g.add(lamp); g.userData.cargoLamp = lamp;
